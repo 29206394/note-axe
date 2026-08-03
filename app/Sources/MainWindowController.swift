@@ -1,23 +1,28 @@
 //
 //  MainWindowController.swift
-//  主窗口：多标签 + 查找替换面板 + 状态栏 + 文件菜单动作
+//  主窗口：多标签分屏 + 查找替换面板 + 状态栏 + 文件菜单动作
 //
 import Cocoa
 
-final class MainWindowController: NSWindowController, NSTabViewDelegate {
+final class MainWindowController: NSWindowController {
 
-    private let tabView = NSTabView()
+    // 分屏容器：每个 pane 是独立标签组
+    private let splitView = NSSplitView()
+    private var panes: [EditorPane] = []
+
     private let statusBar = NSTextField(labelWithString: "")
     private let searchBar = NSSearchField()
     private let replaceBar = NSSearchField()
     private let replaceButton = NSButton()
     private let searchBox = NSBox()
 
-    // 每个标签对应一个 EditorTabViewController
-    private var tabs: [EditorTabViewController] = []
+    /// 当前激活 pane（聚焦的）
+    private var activePane: EditorPane? {
+        panes.first(where: { $0.window?.firstResponder != nil }) ?? panes.first
+    }
+
     private var currentTab: EditorTabViewController? {
-        guard let item = tabView.selectedTabViewItem else { return nil }
-        return item.viewController as? EditorTabViewController
+        activePane?.currentTab
     }
 
     private var untitledCount = 0
@@ -79,15 +84,17 @@ final class MainWindowController: NSWindowController, NSTabViewDelegate {
             ])
         }
 
-        // 标签视图
-        tabView.delegate = self
+        // 分屏视图
+        splitView.isVertical = true
+        splitView.dividerStyle = .thin
+        splitView.translatesAutoresizingMaskIntoConstraints = false
 
         // 状态栏
         statusBar.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         statusBar.textColor = .secondaryLabelColor
 
-        // 布局：搜索条 → 标签视图 → 状态栏（纵向栈，搜索条显隐推动 tabView）
-        let vStack = NSStackView(views: [searchBox, tabView, statusBar])
+        // 布局：搜索条 → 分屏标签区 → 状态栏
+        let vStack = NSStackView(views: [searchBox, splitView, statusBar])
         vStack.orientation = .vertical
         vStack.spacing = 0
         vStack.detachesHiddenViews = true
@@ -99,7 +106,7 @@ final class MainWindowController: NSWindowController, NSTabViewDelegate {
             vStack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             vStack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             vStack.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            tabView.heightAnchor.constraint(greaterThanOrEqualToConstant: 200),
+            splitView.heightAnchor.constraint(greaterThanOrEqualToConstant: 200),
             searchBar.widthAnchor.constraint(greaterThanOrEqualToConstant: 220),
             replaceBar.widthAnchor.constraint(greaterThanOrEqualToConstant: 220),
             searchBar.heightAnchor.constraint(equalToConstant: 24),
@@ -107,57 +114,79 @@ final class MainWindowController: NSWindowController, NSTabViewDelegate {
             replaceButton.heightAnchor.constraint(equalToConstant: 24),
         ])
         searchBox.isHidden = true
-        // 状态栏文字
         updateStatus()
+    }
+
+    // MARK: - Pane 管理
+
+    /// 创建新 pane（含一个空标签）
+    @discardableResult
+    private func makePane() -> EditorPane {
+        let pane = EditorPane(frame: .zero)
+        pane.onTabChange = { [weak self] _ in self?.updateStatus() }
+        pane.onTabsEmptied = { [weak self] pane in
+            self?.handlePaneEmptied(pane)
+        }
+        splitView.addArrangedSubview(pane)
+        panes.append(pane)
+        return pane
+    }
+
+    /// pane 内标签全部关闭：若还有别的 pane 则移除该 pane；否则补空标签
+    private func handlePaneEmptied(_ pane: EditorPane) {
+        if panes.count > 1 {
+            pane.removeFromSuperview()
+            panes.removeAll { $0 === pane }
+        } else {
+            pane.ensurePlaceholderTab(titleOverride: nextUntitledName(), onStatusChange: { [weak self] _ in self?.updateStatus() })
+        }
+        updateStatus()
+    }
+
+    private func nextUntitledName() -> String {
+        untitledCount += 1
+        return "new \(untitledCount)"
+    }
+
+    /// 标签状态回调（供 pane 绑定）
+    private func statusChangeHandler() -> (String) -> Void {
+        { [weak self] _ in self?.updateStatus() }
     }
 
     // MARK: - 标签管理
 
     @discardableResult
     func newTab(url: URL? = nil) -> EditorTabViewController {
-        let doc = NppDocument(url: url)
-        doc.displayTitleOverride = "new \(untitledCount > 0 ? untitledCount : 1)"
-        let vc = EditorTabViewController(document: doc)
-        vc.onStatusChange = { [weak self] _ in
-            self?.updateStatus()
-        }
-        let item = NSTabViewItem(viewController: vc)
-        item.label = vc.title ?? doc.displayTitle
-        tabView.addTabViewItem(item)
-        tabView.selectTabViewItem(item)
-        tabs.append(vc)
-        untitledCount += 1
+        let pane = activePane ?? panes.first ?? makePane()
+        let vc = pane.addTab(url: url, titleOverride: nextUntitledName(), onStatusChange: statusChangeHandler())
         updateStatus()
         return vc
     }
 
     func closeTab() {
-        guard let item = tabView.selectedTabViewItem else { return }
-        let vc = item.viewController as? EditorTabViewController
-        // 未保存则确认（P0：简单确认）
-        if let vc = vc, vc.editor.isModified {
-            let alert = NSAlert()
-            alert.messageText = "\(vc.document.displayTitle) 有未保存的修改"
-            alert.informativeText = "要保存更改吗？"
-            alert.addButton(withTitle: "保存")
-            alert.addButton(withTitle: "不保存")
-            alert.addButton(withTitle: "取消")
-            let resp = alert.runModal()
-            if resp == .alertFirstButtonReturn {
-                do {
-                    try saveCurrentDocument()
-                } catch {
-                    return // 取消保存则不关闭
-                }
-            } else if resp == .alertThirdButtonReturn {
-                return
-            }
+        guard let pane = activePane else { return }
+        _ = pane.closeCurrentTab()
+        updateStatus()
+    }
+
+    // MARK: - 分屏操作
+
+    @objc func menuSplitVertical(_ sender: Any?) {
+        let pane = makePane()
+        pane.ensurePlaceholderTab(titleOverride: nextUntitledName(), onStatusChange: statusChangeHandler())
+        splitView.adjustSubviews()
+        updateStatus()
+    }
+
+    @objc func menuUnsplit(_ sender: Any?) {
+        guard panes.count > 1 else { return }
+        // 关闭非激活 pane（保留激活的）
+        let keep = activePane
+        for pane in panes where pane !== keep {
+            pane.removeFromSuperview()
         }
-        tabView.removeTabViewItem(item)
-        tabs.removeAll { $0 === vc }
-        if tabs.isEmpty {
-            newTab() // 保持至少一个空标签
-        }
+        panes = keep.map { [$0] } ?? []
+        splitView.adjustSubviews()
         updateStatus()
     }
 
@@ -230,13 +259,11 @@ final class MainWindowController: NSWindowController, NSTabViewDelegate {
         guard let tab = currentTab, !searchBar.stringValue.isEmpty else { return }
         let needle = searchBar.stringValue
         let replacement = replaceBar.stringValue
-        // 若当前选中内容 == needle，替换之；否则先查找
         let selStart = Int(tab.editor.view.message(UInt32(SCI.GETSELECTIONSTART), wParam: 0, lParam: 0))
         let selEnd = Int(tab.editor.view.message(UInt32(SCI.GETSELECTIONEND), wParam: 0, lParam: 0))
         let selectedLen = selEnd - selStart
         let needleLen = needle.utf8.count
         if selectedLen == needleLen {
-            // 选中处即目标：替换当前命中
             _ = tab.editor.view.message(UInt32(SCI.SETTARGETSTART), wParam: UInt(selStart), lParam: 0)
             _ = tab.editor.view.message(UInt32(SCI.SETTARGETEND), wParam: UInt(selEnd), lParam: 0)
             let replBytes = Array(replacement.utf8)
@@ -245,7 +272,6 @@ final class MainWindowController: NSWindowController, NSTabViewDelegate {
                 _ = tab.editor.view.message(UInt32(SCI.REPLACETARGET), wParam: UInt(replBytes.count), lParam: Int(bitPattern: ptr))
             }
         }
-        // 查找下一个
         findNext()
         updateStatus()
     }
@@ -277,12 +303,6 @@ final class MainWindowController: NSWindowController, NSTabViewDelegate {
         let mod = tab.editor.isModified ? "●" : ""
         statusBar.stringValue = "行 \(line) : 列 \(col)    长度 \(len)    \(enc)    语言: \(lang) \(mod)"
         window?.title = tab.document.displayTitle + (tab.editor.isModified ? " ●" : "") + " — NppX"
-    }
-
-    // MARK: - NSTabViewDelegate
-
-    func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
-        updateStatus()
     }
 
     // MARK: - 菜单
@@ -336,6 +356,14 @@ final class MainWindowController: NSWindowController, NSTabViewDelegate {
         editMenu.addItem(.separator())
         menuItem(editMenu, "查找", #selector(menuFind(_:)), "f")
         menuItem(editMenu, "查找下一个", #selector(menuFindNext(_:)), "g")
+
+        // 视图菜单（分屏）
+        let viewItem = NSMenuItem()
+        mainMenu.addItem(viewItem)
+        let viewMenu = NSMenu(title: "视图")
+        viewItem.submenu = viewMenu
+        menuItem(viewMenu, "垂直分屏", #selector(menuSplitVertical(_:)), "")
+        menuItem(viewMenu, "取消分屏", #selector(menuUnsplit(_:)), "")
 
         // 转到菜单
         let goItem = NSMenuItem()
