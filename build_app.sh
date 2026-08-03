@@ -41,6 +41,7 @@ swiftc -O \
     app/Sources/EditorPane.swift \
     app/Sources/FileWatcher.swift \
     app/Sources/SessionStore.swift \
+    app/Sources/FileTreeViewController.swift \
     app/Sources/LanguageManager.swift \
     app/Sources/ScintillaConstants.swift \
     app/Sources/MainWindowController.swift \
