@@ -41,7 +41,47 @@ final class MainWindowController: NSWindowController {
         self.init(window: window)
         setupUI()
         setupMenu()
-        newTab()
+        if !restoreSession() {
+            newTab()
+        }
+    }
+
+    // MARK: - 会话恢复
+
+    /// 启动时恢复上次会话；无会话则返回 false（调用方新建空标签）
+    private func restoreSession() -> Bool {
+        let panes = SessionStore.shared.restoredPaneFiles()
+        NSLog("NppX: restoreSession, panes=%@", panes)
+        guard !panes.isEmpty else { return false }
+
+        for files in panes {
+            let pane = makePane()
+            if files.isEmpty {
+                pane.ensurePlaceholderTab(titleOverride: nextUntitledName(), onStatusChange: statusChangeHandler())
+            } else {
+                for path in files {
+                    let url = URL(fileURLWithPath: path)
+                    // 文件已删除则跳过
+                    guard FileManager.default.fileExists(atPath: path) else { continue }
+                    pane.addTab(url: url, titleOverride: nil, onStatusChange: statusChangeHandler())
+                }
+                // pane 内文件全部失效则补空标签
+                if pane.currentTab == nil {
+                    pane.ensurePlaceholderTab(titleOverride: nextUntitledName(), onStatusChange: statusChangeHandler())
+                }
+            }
+            splitView.adjustSubviews()
+        }
+        updateStatus()
+        return true
+    }
+
+    /// 保存当前会话（标签/分屏变化时调用）
+    private func persistSession() {
+        let panesData = panes.map { pane -> [String] in
+            pane.allTabDocuments().compactMap { $0.url?.path }
+        }
+        SessionStore.shared.save(panes: panesData, activeTab: 0)
     }
 
     private func setupUI() {
@@ -118,7 +158,8 @@ final class MainWindowController: NSWindowController {
             replaceButton.heightAnchor.constraint(equalToConstant: 24),
         ])
         searchBox.isHidden = true
-        updateStatus()
+        // 注意：此处不能调 updateStatus()——它在 restoreSession 之前执行会
+        // 把空会话覆盖进 UserDefaults，导致每次启动会话自毁（见 P2-1 修复）
     }
 
     // MARK: - Pane 管理
@@ -304,6 +345,8 @@ final class MainWindowController: NSWindowController {
     // MARK: - 状态栏
 
     func updateStatus() {
+        // 会话持久化（所有标签/分屏变更点都会走到这里）
+        persistSession()
         guard let tab = currentTab else {
             statusBar.stringValue = ""
             return
