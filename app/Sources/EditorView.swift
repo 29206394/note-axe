@@ -98,8 +98,9 @@ final class EditorView: NSObject {
         // 搜索 flags：SCFIND_MATCHCASE=4
         let flags: Int = caseSensitive ? 4 : 0
         _ = view.message(UInt32(SCI.SETSEARCHFLAGS), wParam: UInt(flags), lParam: 0)
-        _ = view.message(UInt32(SCI.SETTARGETSTART), wParam: 0, lParam: from)
-        _ = view.message(UInt32(SCI.SETTARGETEND), wParam: 0, lParam: docLen)
+        // 设置目标范围（position 参数走 wParam！）
+        _ = view.message(UInt32(SCI.SETTARGETSTART), wParam: UInt(from), lParam: 0)
+        _ = view.message(UInt32(SCI.SETTARGETEND), wParam: UInt(docLen), lParam: 0)
 
         let bytes = Array(needle.utf8)
         let foundPos = bytes.withUnsafeBufferPointer { buf -> Int in
@@ -126,8 +127,9 @@ final class EditorView: NSObject {
         let replBytes = Array(replacement.utf8)
 
         while searchFrom <= docLen {
-            _ = view.message(UInt32(SCI.SETTARGETSTART), wParam: 0, lParam: searchFrom)
-            _ = view.message(UInt32(SCI.SETTARGETEND), wParam: 0, lParam: docLen)
+            // 每次搜索前重置 target（SearchInTarget 会改写 target）
+            _ = view.message(UInt32(SCI.SETTARGETSTART), wParam: UInt(searchFrom), lParam: 0)
+            _ = view.message(UInt32(SCI.SETTARGETEND), wParam: UInt(docLen), lParam: 0)
             let foundPos = needleBytes.withUnsafeBufferPointer { buf -> Int in
                 let ptr = buf.baseAddress!
                 return Int(view.message(UInt32(SCI.SEARCHINTARGET), wParam: UInt(needleBytes.count), lParam: Int(bitPattern: ptr)))

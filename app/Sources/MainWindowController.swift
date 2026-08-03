@@ -9,6 +9,7 @@ final class MainWindowController: NSWindowController, NSTabViewDelegate {
     private let tabView = NSTabView()
     private let statusBar = NSTextField(labelWithString: "")
     private let searchBar = NSSearchField()
+    private let replaceBar = NSSearchField()
     private let replaceButton = NSButton()
     private let searchBox = NSBox()
 
@@ -47,21 +48,36 @@ final class MainWindowController: NSWindowController, NSTabViewDelegate {
         searchBar.target = self
         searchBar.action = #selector(searchBarAction(_:))
 
+        // 替换输入框
+        replaceBar.placeholderString = "替换为"
+        replaceBar.sendsSearchStringImmediately = false
+        replaceBar.target = self
+        replaceBar.action = #selector(replaceBarAction(_:))
+
         // 替换按钮
         replaceButton.title = "全部替换"
         replaceButton.bezelStyle = .rounded
         replaceButton.target = self
         replaceButton.action = #selector(replaceAllAction(_:))
 
-        let searchRow = NSStackView(views: [searchBar, replaceButton])
+        let searchRow = NSStackView(views: [searchBar, replaceBar, replaceButton])
         searchRow.orientation = .horizontal
         searchRow.spacing = 8
+        searchRow.translatesAutoresizingMaskIntoConstraints = false
 
         searchBox.title = "查找/替换"
         searchBox.boxType = .custom
         searchBox.borderType = .bezelBorder
         searchBox.contentViewMargins = NSSize(width: 8, height: 6)
         searchBox.contentView = searchRow
+        if let boxContentView = searchBox.contentView {
+            NSLayoutConstraint.activate([
+                searchRow.leadingAnchor.constraint(equalTo: boxContentView.leadingAnchor),
+                searchRow.trailingAnchor.constraint(equalTo: boxContentView.trailingAnchor),
+                searchRow.topAnchor.constraint(equalTo: boxContentView.topAnchor),
+                searchRow.bottomAnchor.constraint(equalTo: boxContentView.bottomAnchor),
+            ])
+        }
 
         // 标签视图
         tabView.delegate = self
@@ -70,10 +86,11 @@ final class MainWindowController: NSWindowController, NSTabViewDelegate {
         statusBar.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         statusBar.textColor = .secondaryLabelColor
 
-        // 布局
-        let vStack = NSStackView(views: [tabView, statusBar])
+        // 布局：搜索条 → 标签视图 → 状态栏（纵向栈，搜索条显隐推动 tabView）
+        let vStack = NSStackView(views: [searchBox, tabView, statusBar])
         vStack.orientation = .vertical
         vStack.spacing = 0
+        vStack.detachesHiddenViews = true
 
         content.addSubview(vStack)
         vStack.translatesAutoresizingMaskIntoConstraints = false
@@ -83,15 +100,11 @@ final class MainWindowController: NSWindowController, NSTabViewDelegate {
             vStack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             vStack.bottomAnchor.constraint(equalTo: content.bottomAnchor),
             tabView.heightAnchor.constraint(greaterThanOrEqualToConstant: 200),
-        ])
-
-        // 搜索框作为 tabView 上方的覆盖条（简单实现：放窗口标题栏下方）
-        content.addSubview(searchBox)
-        searchBox.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            searchBox.topAnchor.constraint(equalTo: content.topAnchor, constant: 4),
-            searchBox.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
-            searchBox.widthAnchor.constraint(equalToConstant: 380),
+            searchBar.widthAnchor.constraint(greaterThanOrEqualToConstant: 220),
+            replaceBar.widthAnchor.constraint(greaterThanOrEqualToConstant: 220),
+            searchBar.heightAnchor.constraint(equalToConstant: 24),
+            replaceBar.heightAnchor.constraint(equalToConstant: 24),
+            replaceButton.heightAnchor.constraint(equalToConstant: 24),
         ])
         searchBox.isHidden = true
         // 状态栏文字
@@ -212,12 +225,35 @@ final class MainWindowController: NSWindowController, NSTabViewDelegate {
         }
     }
 
+    @objc private func replaceBarAction(_ sender: NSSearchField) {
+        // 替换框回车：替换当前选中处并查找下一个
+        guard let tab = currentTab, !searchBar.stringValue.isEmpty else { return }
+        let needle = searchBar.stringValue
+        let replacement = replaceBar.stringValue
+        // 若当前选中内容 == needle，替换之；否则先查找
+        let selStart = Int(tab.editor.view.message(UInt32(SCI.GETSELECTIONSTART), wParam: 0, lParam: 0))
+        let selEnd = Int(tab.editor.view.message(UInt32(SCI.GETSELECTIONEND), wParam: 0, lParam: 0))
+        let selectedLen = selEnd - selStart
+        let needleLen = needle.utf8.count
+        if selectedLen == needleLen {
+            // 选中处即目标：替换当前命中
+            _ = tab.editor.view.message(UInt32(SCI.SETTARGETSTART), wParam: UInt(selStart), lParam: 0)
+            _ = tab.editor.view.message(UInt32(SCI.SETTARGETEND), wParam: UInt(selEnd), lParam: 0)
+            let replBytes = Array(replacement.utf8)
+            replBytes.withUnsafeBufferPointer { buf in
+                let ptr = buf.baseAddress!
+                _ = tab.editor.view.message(UInt32(SCI.REPLACETARGET), wParam: UInt(replBytes.count), lParam: Int(bitPattern: ptr))
+            }
+        }
+        // 查找下一个
+        findNext()
+        updateStatus()
+    }
+
     @objc private func replaceAllAction(_ sender: NSButton) {
         guard let tab = currentTab, !searchBar.stringValue.isEmpty else { return }
         let needle = searchBar.stringValue
-        // P0：替换为固定"新文本"弹窗太重，先做查找式替换到剪贴板文本
-        let pasteboard = NSPasteboard.general
-        let replacement = pasteboard.string(forType: .string) ?? ""
+        let replacement = replaceBar.stringValue
         let count = tab.editor.replaceAll(needle, with: replacement)
         updateStatus()
         let alert = NSAlert()
