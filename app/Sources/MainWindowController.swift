@@ -450,6 +450,10 @@ final class MainWindowController: NSWindowController {
         editMenu.addItem(.separator())
         menuItem(editMenu, "查找", #selector(menuFind(_:)), "f")
         menuItem(editMenu, "查找下一个", #selector(menuFindNext(_:)), "g")
+        editMenu.addItem(.separator())
+        menuItem(editMenu, "开始录制宏", #selector(menuStartMacro(_:)), "")
+        menuItem(editMenu, "停止录制宏", #selector(menuStopMacro(_:)), "")
+        menuItem(editMenu, "回放宏", #selector(menuPlaybackMacro(_:)), "")
 
         // 视图菜单（分屏）
         let viewItem = NSMenuItem()
@@ -495,6 +499,35 @@ final class MainWindowController: NSWindowController {
     @objc func menuSelectAll(_ sender: Any?) { currentTab?.editor.selectAll() }
     @objc func menuFind(_ sender: Any?) { showFindBar() }
     @objc func menuFindNext(_ sender: Any?) { findNext() }
+
+    // MARK: - 宏动作
+
+    @objc func menuStartMacro(_ sender: Any?) {
+        guard let tab = currentTab else { return }
+        MacroManager.shared.startRecording()
+        tab.editor.setMacroRecording(true)
+        updateStatus()
+    }
+
+    @objc func menuStopMacro(_ sender: Any?) {
+        guard let tab = currentTab else { return }
+        tab.editor.setMacroRecording(false)
+        let count = MacroManager.shared.stopRecording()
+        updateStatus()
+        let alert = NSAlert()
+        alert.messageText = "宏录制完成"
+        alert.informativeText = "共录制 \(count) 条命令，可用\"回放宏\"执行"
+        alert.runModal()
+    }
+
+    @objc func menuPlaybackMacro(_ sender: Any?) {
+        guard let tab = currentTab, MacroManager.shared.commandCount > 0 else {
+            NSSound.beep()
+            return
+        }
+        MacroManager.shared.playback(to: tab.editor)
+        updateStatus()
+    }
     @objc func menuGoToLine(_ sender: Any?) {
         guard let tab = currentTab else { return }
         let alert = NSAlert()

@@ -135,5 +135,13 @@ extension EditorTabViewController: ScintillaNotificationProtocol {
         if n.nmhdr.code == Int32(SCN_MODIFIED) {
             onStatusChange?(document.displayTitle + (editor.isModified ? " ●" : ""))
         }
+        // 宏录制通知：转发到 MacroManager
+        if n.nmhdr.code == Int32(SCN_MACRORECORD) {
+            MacroManager.shared.record(
+                UInt32(n.message),
+                wParam: UInt(n.wParam),
+                lParam: Int(n.lParam)
+            )
+        }
     }
 }
