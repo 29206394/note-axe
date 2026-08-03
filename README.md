@@ -1,0 +1,49 @@
+# NppX — macOS 版 Notepad++
+
+参考 Notepad++ 架构的 macOS 原生源码编辑器。编辑内核复用 Scintilla cocoa 端口 + Lexilla 词法库（MIT 许可），应用层用 Swift + AppKit 全新实现。
+
+## 架构
+
+```
+NppX.app
+├── Swift 应用层 (app/Sources/)  窗口/多标签/菜单/文档模型/查找替换
+├── libScintilla (scintilla/)    编辑内核（cocoa 端口，826 SCI 消息）
+├── libLexilla  (lexilla/)       词法库（128+ lexer，纯 C++）
+└── NppLexerBridge (app/Bridging/) ObjC++ 桥接：Swift ↔ C++ ILexer5
+```
+
+## 构建（纯 CommandLineTools，无需 Xcode）
+
+```bash
+./build_kernel.sh Release   # 编译内核静态库 → build/Release/libScintilla.a + libLexilla.a
+./build_app.sh   Release   # 编译 Swift 应用层 → build/Release/NppX.app
+open build/Release/NppX.app
+```
+
+## P0 已实现功能
+
+- 打开/保存/另存为（UTF-8 + BOM 检测）
+- 多标签编辑（NSTabView）
+- 语法高亮（40+ 扩展名映射到 Lexilla lexer，cpp/python/hypertext/json 等）
+- 行号边距
+- 查找/替换（SearchInTarget 机制，代码就位）
+- 修改状态跟踪（● 标记，SCN_MODIFIED 通知）
+- 撤销/重做/剪切/复制/粘贴/全选/转到行
+
+## 关键机制
+
+- **SCI 消息**：826 个常量由 `gen_scintilla_constants.py` 从 Scintilla.h 自动生成（单一真源，禁止手抄）
+- **Lexer 挂载**：`NppLexerBridge` 创建 ILexer5 实例 → SCI_SETILEXER 注入 Scintilla
+- **语言映射**：`LanguageManager` 扩展名 → Lexilla 注册名（注意 Java/C#/Go/Swift 复用 cpp lexer）
+
+## 许可证
+
+- Scintilla / Lexilla：MIT 类宽松许可（scintilla/License.txt, lexilla/License.txt）
+- NppX 应用层（app/Sources/）：全新原创 Swift 代码，MIT 许可
+- 参考 Notepad++（GPL v3）的架构思想，但未复制其代码（PowerEditor/ 不在此仓库）
+
+## 已知限制
+
+- 不含 Notepad++ 的 Windows 专用功能（用户自定义语言 LexUser 已排除编译）
+- 无插件系统（P2 规划）
+- 部署目标 macOS 14+（内核按系统 SDK 编译）

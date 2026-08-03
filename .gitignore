@@ -1,0 +1,14 @@
+# 构建产物
+build/
+*.o
+*.a
+
+# 测试产物
+smoke_test
+
+# macOS
+.DS_Store
+
+# Xcode
+*.xcuserstate
+xcuserdata/

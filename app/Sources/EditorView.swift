@@ -1,0 +1,181 @@
+//
+//  EditorView.swift
+//  ScintillaView 的 Swift 封装：SCI 消息便捷方法 + lexer 挂载 + 样式
+//
+import Cocoa
+
+/// 单个编辑器视图（一个文档标签对应一个实例）
+final class EditorView: NSObject {
+    let view: ScintillaView
+
+    // 当前 lexer 桥（持有引用防释放）
+    private var currentLexer: NppLexerBridge?
+
+    init(frame: NSRect) {
+        view = ScintillaView(frame: frame)
+        super.init()
+        setupDefaults()
+    }
+
+    // MARK: - 初始化
+
+    private func setupDefaults() {
+        // 等宽字体
+        view.setFontName("Menlo", size: 13, bold: false, italic: false)
+        // UTF-8
+        view.message(UInt32(SCI.SETCODEPAGE), wParam: 65001, lParam: 0)
+        // 行号边距
+        view.message(UInt32(SCI.SETMARGINTYPEN), wParam: 0, lParam: 1) // SC_MARGIN_NUMBER
+        view.message(UInt32(SCI.SETMARGINWIDTHN), wParam: 0, lParam: 40)
+        // 语法高亮默认样式
+        resetDefaultStyles()
+    }
+
+    private func resetDefaultStyles() {
+        let fgDefault: Int = 0x000000
+        view.message(UInt32(SCI.STYLECLEARALL), wParam: 0, lParam: 0)
+        view.message(UInt32(SCI.STYLERESETDEFAULT), wParam: 0, lParam: 0)
+        _ = view.message(UInt32(SCI.STYLESETFORE), wParam: 0, lParam: fgDefault)
+    }
+
+    // MARK: - 文本访问
+
+    var text: String {
+        get {
+            view.string() ?? ""
+        }
+        set {
+            view.setString(newValue)
+        }
+    }
+
+    var length: Int {
+        Int(view.message(UInt32(SCI.GETLENGTH), wParam: 0, lParam: 0))
+    }
+
+    var isModified: Bool {
+        view.message(UInt32(SCI.GETMODIFY), wParam: 0, lParam: 0) != 0
+    }
+
+    var selectedText: String {
+        view.selectedString() ?? ""
+    }
+
+    // MARK: - 语言（Lexilla lexer 挂载）
+
+    /// 设置语言：经 NppLexerBridge 创建 lexer 实例，SCI_SETILEXER 挂载
+    func setLanguage(_ lexerName: String?) {
+        guard let name = lexerName, !name.isEmpty else {
+            // 纯文本：不挂 lexer
+            if let bridge = currentLexer {
+                _ = view.message(UInt32(SCI.SETILEXER), wParam: 0, lParam: 0)
+                currentLexer = nil
+            }
+            return
+        }
+        guard let bridge = NppLexerBridge.lexer(withName: name) else {
+            NSLog("NppX: lexer '%@' not found, fallback to plain text", name)
+            return
+        }
+        currentLexer = bridge
+        let raw = bridge.rawLexer // UnsafeMutableRawPointer
+        _ = view.message(UInt32(SCI.SETILEXER), wParam: 0, lParam: Int(bitPattern: raw))
+        colourise()
+    }
+
+    /// 触发全文档着色
+    func colourise() {
+        let len = length
+        _ = view.message(UInt32(SCI.COLOURISE), wParam: 0, lParam: len)
+    }
+
+    // MARK: - 查找替换（SearchInTarget 机制，字节级定位）
+
+    /// 从 fromBytePos 起搜索 needle，命中后选中并返回字节范围
+    func findNext(_ needle: String, fromBytePos from: Int, caseSensitive: Bool = false) -> NSRange? {
+        guard !needle.isEmpty else { return nil }
+        let docLen = length
+        // 搜索 flags：SCFIND_MATCHCASE=4
+        let flags: Int = caseSensitive ? 4 : 0
+        _ = view.message(UInt32(SCI.SETSEARCHFLAGS), wParam: UInt(flags), lParam: 0)
+        _ = view.message(UInt32(SCI.SETTARGETSTART), wParam: 0, lParam: from)
+        _ = view.message(UInt32(SCI.SETTARGETEND), wParam: 0, lParam: docLen)
+
+        let bytes = Array(needle.utf8)
+        let foundPos = bytes.withUnsafeBufferPointer { buf -> Int in
+            let ptr = buf.baseAddress!
+            return Int(view.message(UInt32(SCI.SEARCHINTARGET), wParam: UInt(bytes.count), lParam: Int(bitPattern: ptr)))
+        }
+        guard foundPos >= 0 else { return nil }
+        let s = Int(view.message(UInt32(SCI.GETTARGETSTART), wParam: 0, lParam: 0))
+        let e = Int(view.message(UInt32(SCI.GETTARGETEND), wParam: 0, lParam: 0))
+        // 选中命中范围
+        _ = view.message(UInt32(SCI.SETSEL), wParam: UInt(s), lParam: e)
+        return NSRange(location: s, length: e - s)
+    }
+
+    /// 全部替换，返回替换次数
+    func replaceAll(_ needle: String, with replacement: String, caseSensitive: Bool = false) -> Int {
+        guard !needle.isEmpty else { return 0 }
+        let flags: Int = caseSensitive ? 4 : 0
+        _ = view.message(UInt32(SCI.SETSEARCHFLAGS), wParam: UInt(flags), lParam: 0)
+        var count = 0
+        var searchFrom = 0
+        let docLen = length
+        let needleBytes = Array(needle.utf8)
+        let replBytes = Array(replacement.utf8)
+
+        while searchFrom <= docLen {
+            _ = view.message(UInt32(SCI.SETTARGETSTART), wParam: 0, lParam: searchFrom)
+            _ = view.message(UInt32(SCI.SETTARGETEND), wParam: 0, lParam: docLen)
+            let foundPos = needleBytes.withUnsafeBufferPointer { buf -> Int in
+                let ptr = buf.baseAddress!
+                return Int(view.message(UInt32(SCI.SEARCHINTARGET), wParam: UInt(needleBytes.count), lParam: Int(bitPattern: ptr)))
+            }
+            if foundPos < 0 { break }
+            let ts = Int(view.message(UInt32(SCI.GETTARGETSTART), wParam: 0, lParam: 0))
+            replBytes.withUnsafeBufferPointer { buf in
+                let ptr = buf.baseAddress!
+                _ = view.message(UInt32(SCI.REPLACETARGET), wParam: UInt(replBytes.count), lParam: Int(bitPattern: ptr))
+            }
+            count += 1
+            // 下一个搜索起点 = 替换后的末尾；防止空串无限循环
+            searchFrom = ts + max(1, replBytes.count)
+        }
+        return count
+    }
+
+    // MARK: - 光标信息
+
+    var currentLine: Int {
+        let pos = Int(view.message(UInt32(SCI.GETCURRENTPOS), wParam: 0, lParam: 0))
+        return Int(view.message(UInt32(SCI.LINEFROMPOSITION), wParam: UInt(pos), lParam: 0))
+    }
+
+    var currentColumn: Int {
+        let pos = Int(view.message(UInt32(SCI.GETCURRENTPOS), wParam: 0, lParam: 0))
+        return Int(view.message(UInt32(SCI.GETCOLUMN), wParam: UInt(pos), lParam: 0))
+    }
+
+    var lineCount: Int {
+        Int(view.message(UInt32(SCI.GETLINECOUNT), wParam: 0, lParam: 0))
+    }
+
+    // MARK: - 编辑操作
+
+    func undo() { _ = view.message(UInt32(SCI.UNDO), wParam: 0, lParam: 0) }
+    func redo() { _ = view.message(UInt32(SCI.REDO), wParam: 0, lParam: 0) }
+    func cut() { _ = view.message(UInt32(SCI.CUT), wParam: 0, lParam: 0) }
+    func copy() { _ = view.message(UInt32(SCI.COPY), wParam: 0, lParam: 0) }
+    func paste() { _ = view.message(UInt32(SCI.PASTE), wParam: 0, lParam: 0) }
+    func selectAll() { _ = view.message(UInt32(SCI.SELECTALL), wParam: 0, lParam: 0) }
+    func goToLine(_ line: Int) {
+        let docLine = max(0, min(line, lineCount - 1))
+        _ = view.message(UInt32(SCI.GOTOLINE), wParam: UInt(docLine), lParam: 0)
+    }
+
+    /// 标记已保存（清除 dirty 标志）
+    func markSaved() {
+        _ = view.message(UInt32(SCI.SETSAVEPOINT), wParam: 0, lParam: 0)
+    }
+}

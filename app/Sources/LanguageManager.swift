@@ -1,0 +1,48 @@
+//
+//  LanguageManager.swift
+//  扩展名 → Lexilla lexer 注册名映射（注册名取自 Lexilla.cxx，单一真源验证）
+//
+import Foundation
+
+struct LanguageManager {
+    /// 扩展名（小写，不含点）→ lexer 注册名
+    private static let extensionMap: [String: String] = [
+        // C/C++ 家族（Java/C#/Go/Swift 在 Lexilla 中复用 cpp lexer，P0 近似高亮）
+        "c": "cpp", "h": "cpp", "cpp": "cpp", "cc": "cpp", "cxx": "cpp", "hpp": "cpp", "hxx": "cpp",
+        "mm": "cpp", "m": "objc",
+        "java": "cpp", "kt": "cpp", "cs": "cpp", "go": "cpp", "swift": "cpp",
+        // Web（hypertext 嵌套模式覆盖 JS/PHP/XML）
+        "html": "hypertext", "htm": "hypertext", "xhtml": "hypertext", "vue": "hypertext",
+        "css": "css", "scss": "css", "less": "css",
+        "js": "hypertext", "mjs": "hypertext", "cjs": "hypertext", "jsx": "hypertext",
+        "ts": "hypertext", "tsx": "hypertext", "json": "json",
+        "xml": "xml", "svg": "xml", "plist": "xml", "xsd": "xml",
+        // 脚本
+        "py": "python", "pyw": "python", "rb": "ruby", "pl": "perl", "pm": "perl",
+        "sh": "bash", "bash": "bash", "zsh": "bash", "fish": "bash",
+        "php": "phpscript", "lua": "lua", "ps1": "powershell", "bat": "batch", "cmd": "batch",
+        // Java/.NET（cpp 方言已在上方）
+        "vb": "vb", "fs": "fsharp",
+        // 数据/标记
+        "md": "markdown", "markdown": "markdown", "yaml": "yaml", "yml": "yaml",
+        "toml": "toml", "ini": "props", "cfg": "props", "conf": "conf",
+        "sql": "sql", "csv": "props", "tsv": "props",
+        // 其他常见
+        "rs": "rust", "dart": "dart", "r": "r",
+        "tex": "tex", "latex": "latex",
+        "diff": "diff", "patch": "diff",
+    ]
+
+    /// 文件名（含扩展名）→ lexer 注册名
+    static func lexerName(forFilename filename: String) -> String? {
+        let lower = filename.lowercased()
+        // 特殊文件名
+        if lower == "makefile" || lower == "gnumakefile" { return "makefile" }
+        if lower == "dockerfile" { return "makefile" } // Dockerfile 用 makefile 近似高亮
+        if lower == "cmakelists.txt" { return "cmake" }
+        if lower == ".gitignore" || lower == ".env" { return "props" }
+        // 取扩展名
+        guard let ext = filename.split(separator: ".").last else { return nil }
+        return extensionMap[String(ext).lowercased()]
+    }
+}
