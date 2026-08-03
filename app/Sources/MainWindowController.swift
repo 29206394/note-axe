@@ -14,6 +14,10 @@ final class MainWindowController: NSWindowController {
     private let outerSplitView = NSSplitView()
     private let fileTreeVC = FileTreeViewController()
 
+    // 示例插件（验证协议）
+    private let lineCounter = LineCounterPlugin()
+    private let fileInfo = FileInfoPlugin()
+
     private let statusBar = NSTextField(labelWithString: "")
     private let searchBar = NSSearchField()
     private let replaceBar = NSSearchField()
@@ -45,6 +49,9 @@ final class MainWindowController: NSWindowController {
         self.init(window: window)
         setupUI()
         setupMenu()
+        // 注册插件
+        PluginManager.shared.register(lineCounter)
+        PluginManager.shared.register(fileInfo)
         if !restoreSession() {
             newTab()
         }
@@ -396,6 +403,30 @@ final class MainWindowController: NSWindowController {
         let mod = tab.editor.isModified ? "●" : ""
         statusBar.stringValue = "行 \(line) : 列 \(col)    长度 \(len)    \(enc)    语言: \(lang) \(mod)"
         window?.title = tab.document.displayTitle + (tab.editor.isModified ? " ●" : "") + " — NppX"
+        // 更新插件上下文（当前编辑器 + 消息通道）
+        PluginManager.shared.updateContexts(currentEditor: tab.editor, sender: { [weak self] msg, wp, lp in
+            self?.handlePluginMessage(msg, wParam: wp, lParam: lp) ?? 0
+        })
+    }
+
+    /// 主程序响应插件的 NPPM_ 风格消息
+    private func handlePluginMessage(_ message: Int, wParam: UInt, lParam: Int) -> Int {
+        guard let tab = currentTab else { return 0 }
+        switch message {
+        case NppxMsg.GETCURRENTLANGTYPE:
+            return tab.document.lexerName?.hashValue ?? 0
+        case NppxMsg.GETFILENAME:
+            return tab.document.displayTitle.hashValue
+        case NppxMsg.GETNBOPENFILES:
+            return panes.reduce(0) { $0 + $1.tabView.numberOfTabViewItems }
+        case NppxMsg.SAVECURRENTFILE:
+            try? tab.save()
+            return 1
+        case NppxMsg.GETCURRENTLINE:
+            return tab.editor.currentLine + 1
+        default:
+            return 0
+        }
     }
 
     // MARK: - 菜单
@@ -463,6 +494,16 @@ final class MainWindowController: NSWindowController {
         menuItem(viewMenu, "垂直分屏", #selector(menuSplitVertical(_:)), "")
         menuItem(viewMenu, "取消分屏", #selector(menuUnsplit(_:)), "")
 
+        // 插件菜单
+        let pluginItem = NSMenuItem()
+        mainMenu.addItem(pluginItem)
+        let pluginMenu = NSMenu(title: "插件")
+        pluginItem.submenu = pluginMenu
+        let names = [("行数统计", #selector(menuRunLineCounter(_:))), ("文件信息", #selector(menuRunFileInfo(_:)))]
+        for (title, action) in names {
+            menuItem(pluginMenu, title, action, "")
+        }
+
         // 转到菜单
         let goItem = NSMenuItem()
         mainMenu.addItem(goItem)
@@ -499,6 +540,11 @@ final class MainWindowController: NSWindowController {
     @objc func menuSelectAll(_ sender: Any?) { currentTab?.editor.selectAll() }
     @objc func menuFind(_ sender: Any?) { showFindBar() }
     @objc func menuFindNext(_ sender: Any?) { findNext() }
+
+    // MARK: - 插件动作
+
+    @objc func menuRunLineCounter(_ sender: Any?) { lineCounter.run() }
+    @objc func menuRunFileInfo(_ sender: Any?) { fileInfo.run() }
 
     // MARK: - 宏动作
 

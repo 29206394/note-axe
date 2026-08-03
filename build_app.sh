@@ -42,6 +42,8 @@ swiftc -O \
     app/Sources/FileWatcher.swift \
     app/Sources/SessionStore.swift \
     app/Sources/MacroManager.swift \
+    app/Sources/NppXPluginProtocol.swift \
+    app/Sources/SamplePlugins.swift \
     app/Sources/FileTreeViewController.swift \
     app/Sources/LanguageManager.swift \
     app/Sources/ScintillaConstants.swift \
