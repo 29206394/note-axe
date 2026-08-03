@@ -10,6 +10,10 @@ final class MainWindowController: NSWindowController {
     private let splitView = NSSplitView()
     private var panes: [EditorPane] = []
 
+    // 文件树侧栏（外层 splitView：侧栏 | 编辑区分屏区）
+    private let outerSplitView = NSSplitView()
+    private let fileTreeVC = FileTreeViewController()
+
     private let statusBar = NSTextField(labelWithString: "")
     private let searchBar = NSSearchField()
     private let replaceBar = NSSearchField()
@@ -124,17 +128,32 @@ final class MainWindowController: NSWindowController {
             ])
         }
 
-        // 分屏视图
+        // 分屏视图（编辑区）
         splitView.isVertical = true
         splitView.dividerStyle = .thin
         splitView.translatesAutoresizingMaskIntoConstraints = false
+
+        // 文件树侧栏（初始隐藏，⌘⇧E 或菜单打开目录）
+        fileTreeVC.onFileOpen = { [weak self] url in
+            self?.newTab(url: url)
+        }
+        let fileTreeView = fileTreeVC.view
+        fileTreeView.translatesAutoresizingMaskIntoConstraints = false
+        fileTreeView.isHidden = true
+
+        // 外层分屏：文件树 | 编辑区
+        outerSplitView.isVertical = true
+        outerSplitView.dividerStyle = .thin
+        outerSplitView.translatesAutoresizingMaskIntoConstraints = false
+        outerSplitView.addArrangedSubview(fileTreeView)
+        outerSplitView.addArrangedSubview(splitView)
 
         // 状态栏
         statusBar.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         statusBar.textColor = .secondaryLabelColor
 
-        // 布局：搜索条 → 分屏标签区 → 状态栏
-        let vStack = NSStackView(views: [searchBox, splitView, statusBar])
+        // 布局：搜索条 → 外层分屏（文件树|编辑区） → 状态栏
+        let vStack = NSStackView(views: [searchBox, outerSplitView, statusBar])
         vStack.orientation = .vertical
         vStack.spacing = 0
         vStack.detachesHiddenViews = true
@@ -146,11 +165,14 @@ final class MainWindowController: NSWindowController {
             vStack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             vStack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             vStack.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            splitView.heightAnchor.constraint(greaterThanOrEqualToConstant: 200),
+            outerSplitView.heightAnchor.constraint(greaterThanOrEqualToConstant: 200),
             // 关键：vertical NSStackView 默认子视图水平居中取 intrinsic 宽度，
             // splitView 无 intrinsic 宽度会被压成窄条（77px）→ 必须显式撑满
-            splitView.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            splitView.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            outerSplitView.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            outerSplitView.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            // 编辑区撑满剩余宽度（侧栏 220 固定）
+            splitView.widthAnchor.constraint(greaterThanOrEqualToConstant: 400),
+            fileTreeView.widthAnchor.constraint(equalToConstant: 220),
             searchBar.widthAnchor.constraint(greaterThanOrEqualToConstant: 220),
             replaceBar.widthAnchor.constraint(greaterThanOrEqualToConstant: 220),
             searchBar.heightAnchor.constraint(equalToConstant: 24),
@@ -160,6 +182,21 @@ final class MainWindowController: NSWindowController {
         searchBox.isHidden = true
         // 注意：此处不能调 updateStatus()——它在 restoreSession 之前执行会
         // 把空会话覆盖进 UserDefaults，导致每次启动会话自毁（见 P2-1 修复）
+    }
+
+    // MARK: - 文件树侧栏
+
+    @objc func menuOpenFolder(_ sender: Any?) {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.beginSheetModal(for: window!) { [weak self] resp in
+            guard resp == .OK, let url = panel.url else { return }
+            self?.fileTreeVC.view.isHidden = false
+            self?.fileTreeVC.openDirectory(url)
+            self?.outerSplitView.adjustSubviews()
+        }
     }
 
     // MARK: - Pane 管理
@@ -391,6 +428,7 @@ final class MainWindowController: NSWindowController {
         fileItem.submenu = fileMenu
         menuItem(fileMenu, "新建", #selector(menuNewTab(_:)), "n")
         menuItem(fileMenu, "打开…", #selector(menuOpen(_:)), "o")
+        menuItem(fileMenu, "打开文件夹…", #selector(menuOpenFolder(_:)), "O")
         fileMenu.addItem(.separator())
         menuItem(fileMenu, "保存", #selector(menuSave(_:)), "s")
         menuItem(fileMenu, "另存为…", #selector(menuSaveAs(_:)), "S")
