@@ -38,6 +38,7 @@ swiftc -O \
     app/Sources/NppDocument.swift \
     app/Sources/EditorView.swift \
     app/Sources/EditorTabViewController.swift \
+    app/Sources/FileWatcher.swift \
     app/Sources/LanguageManager.swift \
     app/Sources/ScintillaConstants.swift \
     app/Sources/MainWindowController.swift \

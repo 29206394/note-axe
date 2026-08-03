@@ -42,10 +42,8 @@
 }
 
 - (void)dealloc {
-    if (_lexer) {
-        ILexer5 *lexer = static_cast<ILexer5 *>(_lexer);
-        lexer->Release();
-    }
+    // 注意：lexer 所有权已移交 Scintilla（SetInstance 用 unique_ptr 接管），
+    // 这里绝不能 Release，否则双重释放崩溃（EXC_BAD_ACCESS）。
 }
 
 @end

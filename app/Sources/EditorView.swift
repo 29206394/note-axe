@@ -64,21 +64,24 @@ final class EditorView: NSObject {
     // MARK: - 语言（Lexilla lexer 挂载）
 
     /// 设置语言：经 NppLexerBridge 创建 lexer 实例，SCI_SETILEXER 挂载
+    /// 注意：必须先 SETILEXER(0) 解除旧挂载（Scintilla unique_ptr 会释放旧 lexer），
+    ///      再替换 bridge 引用，最后挂新 lexer——顺序颠倒会野指针崩溃。
     func setLanguage(_ lexerName: String?) {
+        // 1. 解除旧 lexer（Scintilla 释放旧实例所有权）
+        _ = view.message(UInt32(SCI.SETILEXER), wParam: 0, lParam: 0)
+        currentLexer = nil
+
         guard let name = lexerName, !name.isEmpty else {
-            // 纯文本：不挂 lexer
-            if let bridge = currentLexer {
-                _ = view.message(UInt32(SCI.SETILEXER), wParam: 0, lParam: 0)
-                currentLexer = nil
-            }
-            return
+            return // 纯文本：不挂 lexer
         }
         guard let bridge = NppLexerBridge.lexer(withName: name) else {
             NSLog("NppX: lexer '%@' not found, fallback to plain text", name)
             return
         }
+        // 2. 持有新 bridge（所有权随 Scintilla，bridge 不 Release）
         currentLexer = bridge
         let raw = bridge.rawLexer // UnsafeMutableRawPointer
+        // 3. 挂载新 lexer（Scintilla 接管所有权）
         _ = view.message(UInt32(SCI.SETILEXER), wParam: 0, lParam: Int(bitPattern: raw))
         colourise()
     }
