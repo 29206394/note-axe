@@ -107,6 +107,10 @@ final class MainWindowController: NSWindowController {
             vStack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             vStack.bottomAnchor.constraint(equalTo: content.bottomAnchor),
             splitView.heightAnchor.constraint(greaterThanOrEqualToConstant: 200),
+            // 关键：vertical NSStackView 默认子视图水平居中取 intrinsic 宽度，
+            // splitView 无 intrinsic 宽度会被压成窄条（77px）→ 必须显式撑满
+            splitView.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            splitView.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             searchBar.widthAnchor.constraint(greaterThanOrEqualToConstant: 220),
             replaceBar.widthAnchor.constraint(greaterThanOrEqualToConstant: 220),
             searchBar.heightAnchor.constraint(equalToConstant: 24),
@@ -123,11 +127,16 @@ final class MainWindowController: NSWindowController {
     @discardableResult
     private func makePane() -> EditorPane {
         let pane = EditorPane(frame: .zero)
+        pane.translatesAutoresizingMaskIntoConstraints = false
         pane.onTabChange = { [weak self] _ in self?.updateStatus() }
         pane.onTabsEmptied = { [weak self] pane in
             self?.handlePaneEmptied(pane)
         }
         splitView.addArrangedSubview(pane)
+        // 显式约束：pane 撑满 splitView 宽度（addArrangedSubview 单 pane 时宽度会异常）
+        NSLayoutConstraint.activate([
+            pane.widthAnchor.constraint(equalTo: splitView.widthAnchor),
+        ])
         panes.append(pane)
         return pane
     }
@@ -135,12 +144,18 @@ final class MainWindowController: NSWindowController {
     /// pane 内标签全部关闭：若还有别的 pane 则移除该 pane；否则补空标签
     private func handlePaneEmptied(_ pane: EditorPane) {
         if panes.count > 1 {
-            pane.removeFromSuperview()
-            panes.removeAll { $0 === pane }
+            removePane(pane)
         } else {
             pane.ensurePlaceholderTab(titleOverride: nextUntitledName(), onStatusChange: { [weak self] _ in self?.updateStatus() })
         }
         updateStatus()
+    }
+
+    /// 从 splitView 移除 pane
+    private func removePane(_ pane: EditorPane) {
+        pane.removeFromSuperview()
+        panes.removeAll { $0 === pane }
+        splitView.adjustSubviews()
     }
 
     private func nextUntitledName() -> String {
@@ -183,10 +198,8 @@ final class MainWindowController: NSWindowController {
         // 关闭非激活 pane（保留激活的）
         let keep = activePane
         for pane in panes where pane !== keep {
-            pane.removeFromSuperview()
+            removePane(pane)
         }
-        panes = keep.map { [$0] } ?? []
-        splitView.adjustSubviews()
         updateStatus()
     }
 
