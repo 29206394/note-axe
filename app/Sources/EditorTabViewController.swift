@@ -7,6 +7,8 @@ import Cocoa
 final class EditorTabViewController: NSViewController {
     let editor: EditorView
     let document: NppDocument
+    private var fileWatcher: FileWatcher?
+    private var suppressReloadPrompt = false
 
     // 状态栏更新回调（窗口层监听）
     var onStatusChange: ((String) -> Void)?
@@ -29,6 +31,7 @@ final class EditorTabViewController: NSViewController {
         }
         editor.markSaved()
         editor.view.delegate = self
+        startFileWatching()
     }
 
     override func viewDidAppear() {
@@ -36,13 +39,61 @@ final class EditorTabViewController: NSViewController {
         view.window?.makeFirstResponder(editor.view)
     }
 
+    // MARK: - 外部修改监听
+
+    private func startFileWatching() {
+        guard let url = document.url else { return }
+        let watcher = FileWatcher(fileURL: url)
+        watcher.onChange = { [weak self] event in
+            self?.handleExternalChange(event)
+        }
+        watcher.start()
+        fileWatcher = watcher
+    }
+
+    private func handleExternalChange(_ event: FileWatcher.FileWatcherEvent) {
+        // 自身保存触发的事件：抑制提示（保存后短窗口内）
+        if suppressReloadPrompt {
+            suppressReloadPrompt = false
+            return
+        }
+        switch event {
+        case .modified:
+            promptReload()
+        case .deleted:
+            promptReload(message: "文件已被外部删除。重新加载会显示为未保存的空文档。")
+        }
+    }
+
+    private func promptReload(message: String? = nil) {
+        let alert = NSAlert()
+        alert.messageText = "\(document.displayTitle) 已被外部修改"
+        alert.informativeText = message ?? "要重新加载文件吗？（未保存的更改会丢失）"
+        alert.addButton(withTitle: "重新加载")
+        alert.addButton(withTitle: "保留当前")
+        if alert.runModal() == .alertFirstButtonReturn {
+            let newText = document.readContents()
+            editor.text = newText
+            if let lexer = document.lexerName {
+                editor.setLanguage(lexer)
+            }
+            editor.markSaved()
+            document.status = .saved
+            onStatusChange?(document.displayTitle)
+        }
+    }
+
     // MARK: - 文档操作
 
     func save() throws {
         if document.hasFile {
+            // 自身写入会触发 watcher，先暂停再写（写后重启）
+            fileWatcher?.stop()
             try document.writeContents(editor.text)
             editor.markSaved()
             document.status = .saved
+            suppressReloadPrompt = true
+            restartFileWatching()
         } else {
             // 无文件路径 → 走另存为（由窗口层处理）
             throw NppSaveError.needSaveAs
@@ -59,6 +110,15 @@ final class EditorTabViewController: NSViewController {
         try document.writeContents(editor.text)
         editor.markSaved()
         document.status = .saved
+        suppressReloadPrompt = true
+        restartFileWatching()
+    }
+
+    /// 重启文件监听（保存后新文件路径也要监听）
+    private func restartFileWatching() {
+        fileWatcher?.stop()
+        fileWatcher = nil
+        startFileWatching()
     }
 }
 
