@@ -40,6 +40,7 @@ swiftc -O \
     app/Sources/EditorTabViewController.swift \
     app/Sources/EditorPane.swift \
     app/Sources/FileWatcher.swift \
+    app/Sources/SessionStore.swift \
     app/Sources/LanguageManager.swift \
     app/Sources/ScintillaConstants.swift \
     app/Sources/MainWindowController.swift \

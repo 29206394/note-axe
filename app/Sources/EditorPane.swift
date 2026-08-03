@@ -85,6 +85,11 @@ final class EditorPane: NSView, NSTabViewDelegate {
         }
     }
 
+    /// 所有标签的文档（用于会话保存）
+    func allTabDocuments() -> [NppDocument] {
+        tabs.map { $0.document }
+    }
+
     // MARK: - NSTabViewDelegate
 
     func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
