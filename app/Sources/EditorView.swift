@@ -183,4 +183,15 @@ final class EditorView: NSObject {
     func markSaved() {
         _ = view.message(UInt32(SCI.SETSAVEPOINT), wParam: 0, lParam: 0)
     }
+
+    // MARK: - 宏录制
+
+    /// 启用/停用 Scintilla 宏录制（录制期间编辑操作会发 MacroRecord 通知）
+    func setMacroRecording(_ on: Bool) {
+        if on {
+            _ = view.message(UInt32(SCI.STARTRECORD), wParam: 0, lParam: 0)
+        } else {
+            _ = view.message(UInt32(SCI.STOPRECORD), wParam: 0, lParam: 0)
+        }
+    }
 }
