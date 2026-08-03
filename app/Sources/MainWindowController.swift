@@ -237,8 +237,9 @@ final class MainWindowController: NSWindowController, NSTabViewDelegate {
         let col = tab.editor.currentColumn + 1
         let len = tab.editor.length
         let lang = tab.document.lexerName ?? "plain text"
+        let enc = tab.document.encoding.displayName
         let mod = tab.editor.isModified ? "●" : ""
-        statusBar.stringValue = "行 \(line) : 列 \(col)    长度 \(len)    语言: \(lang) \(mod)"
+        statusBar.stringValue = "行 \(line) : 列 \(col)    长度 \(len)    \(enc)    语言: \(lang) \(mod)"
         window?.title = tab.document.displayTitle + (tab.editor.isModified ? " ●" : "") + " — NppX"
     }
 
