@@ -25,6 +25,20 @@ final class MainWindowController: NSWindowController {
     private let replaceBar = NSSearchField()
     private let replaceButton = NSButton()
     private let searchBox = NSBox()
+    // 查找选项
+    private let caseButton = NSButton(checkboxWithTitle: "Aa", target: nil, action: nil)
+    private let wordButton = NSButton(checkboxWithTitle: "全字", target: nil, action: nil)
+    private let regexButton = NSButton(checkboxWithTitle: ".*", target: nil, action: nil)
+    private let markButton = NSButton(title: "标记", target: nil, action: nil)
+
+    /// 当前查找 flags（SCFIND_MATCHCASE=4 SCFIND_WHOLEWORD=2 SCFIND_REGEXP=0x200000）
+    private var currentSearchFlags: Int {
+        var f = 0
+        if caseButton.state == .on { f |= 4 }
+        if wordButton.state == .on { f |= 2 }
+        if regexButton.state == .on { f |= 0x00200000 }
+        return f
+    }
 
     /// 当前激活 pane（聚焦的）
     private var activePane: EditorPane? {
@@ -128,7 +142,18 @@ final class MainWindowController: NSWindowController {
         replaceButton.target = self
         replaceButton.action = #selector(replaceAllAction(_:))
 
-        let searchRow = NSStackView(views: [searchBar, replaceBar, replaceButton])
+        // 查找选项：大小写/全字/正则（checkbox）+ 标记按钮
+        for b in [caseButton, wordButton, regexButton] {
+            b.setButtonType(.switch)
+            b.font = NSFont.systemFont(ofSize: 11)
+            b.state = .off
+        }
+        markButton.bezelStyle = .rounded
+        markButton.target = self
+        markButton.action = #selector(markAllAction(_:))
+        markButton.toolTip = "高亮所有匹配（再次点击清除）"
+
+        let searchRow = NSStackView(views: [searchBar, replaceBar, replaceButton, caseButton, wordButton, regexButton, markButton])
         searchRow.orientation = .horizontal
         searchRow.spacing = 8
         searchRow.translatesAutoresizingMaskIntoConstraints = false
@@ -375,12 +400,13 @@ final class MainWindowController: NSWindowController {
     func findNext() {
         guard let tab = currentTab, !searchBar.stringValue.isEmpty else { return }
         let needle = searchBar.stringValue
+        let flags = currentSearchFlags
         let selEnd = Int(tab.editor.view.message(UInt32(SCI.GETSELECTIONEND), wParam: 0, lParam: 0))
-        if let range = tab.editor.findNext(needle, fromBytePos: selEnd) {
+        if let range = tab.editor.findNext(needle, fromBytePos: selEnd, flags: flags) {
             updateStatus()
         } else {
             // 从头再找（wrap）
-            if let range = tab.editor.findNext(needle, fromBytePos: 0) {
+            if let range = tab.editor.findNext(needle, fromBytePos: 0, flags: flags) {
                 updateStatus()
             } else {
                 NSSound.beep()
@@ -393,6 +419,7 @@ final class MainWindowController: NSWindowController {
         guard let tab = currentTab, !searchBar.stringValue.isEmpty else { return }
         let needle = searchBar.stringValue
         let replacement = replaceBar.stringValue
+        let flags = currentSearchFlags
         let selStart = Int(tab.editor.view.message(UInt32(SCI.GETSELECTIONSTART), wParam: 0, lParam: 0))
         let selEnd = Int(tab.editor.view.message(UInt32(SCI.GETSELECTIONEND), wParam: 0, lParam: 0))
         let selectedLen = selEnd - selStart
@@ -414,12 +441,25 @@ final class MainWindowController: NSWindowController {
         guard let tab = currentTab, !searchBar.stringValue.isEmpty else { return }
         let needle = searchBar.stringValue
         let replacement = replaceBar.stringValue
-        let count = tab.editor.replaceAll(needle, with: replacement)
+        let count = tab.editor.replaceAll(needle, with: replacement, flags: currentSearchFlags)
         updateStatus()
         let alert = NSAlert()
         alert.messageText = "替换完成"
         alert.informativeText = "共替换 \(count) 处"
         alert.runModal()
+    }
+
+    @objc private func markAllAction(_ sender: NSButton) {
+        guard let tab = currentTab else { return }
+        if !searchBar.stringValue.isEmpty {
+            let count = tab.editor.markAllMatches(searchBar.stringValue, flags: currentSearchFlags)
+            markButton.title = "清除标记"
+            updateStatus()
+            if count == 0 { NSSound.beep() }
+        } else {
+            tab.editor.clearMarkedMatches()
+            markButton.title = "标记"
+        }
     }
 
     // MARK: - 状态栏
@@ -704,7 +744,7 @@ final class MainWindowController: NSWindowController {
     }
     @objc func menuSelectAllMatches(_ sender: Any?) {
         guard let tab = currentTab, !searchBar.stringValue.isEmpty else { return }
-        let count = tab.editor.selectAllMatches(searchBar.stringValue)
+        let count = tab.editor.selectAllMatches(searchBar.stringValue, flags: currentSearchFlags)
         updateStatus()
         if count == 0 { NSSound.beep() }
     }

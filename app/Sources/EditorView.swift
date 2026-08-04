@@ -260,13 +260,12 @@ final class EditorView: NSObject {
     }
 
     // MARK: - 查找替换（SearchInTarget 机制，字节级定位）
+    // flags: SCFIND_MATCHCASE=4 SCFIND_WHOLEWORD=2 SCFIND_REGEXP=0x200000 SCFIND_CXX11REGEX=0x800000
 
     /// 从 fromBytePos 起搜索 needle，命中后选中并返回字节范围
-    func findNext(_ needle: String, fromBytePos from: Int, caseSensitive: Bool = false) -> NSRange? {
+    func findNext(_ needle: String, fromBytePos from: Int, flags: Int = 0) -> NSRange? {
         guard !needle.isEmpty else { return nil }
         let docLen = length
-        // 搜索 flags：SCFIND_MATCHCASE=4
-        let flags: Int = caseSensitive ? 4 : 0
         _ = view.message(UInt32(SCI.SETSEARCHFLAGS), wParam: UInt(flags), lParam: 0)
         // 设置目标范围（position 参数走 wParam！）
         _ = view.message(UInt32(SCI.SETTARGETSTART), wParam: UInt(from), lParam: 0)
@@ -286,9 +285,8 @@ final class EditorView: NSObject {
     }
 
     /// 全部替换，返回替换次数
-    func replaceAll(_ needle: String, with replacement: String, caseSensitive: Bool = false) -> Int {
+    func replaceAll(_ needle: String, with replacement: String, flags: Int = 0) -> Int {
         guard !needle.isEmpty else { return 0 }
-        let flags: Int = caseSensitive ? 4 : 0
         _ = view.message(UInt32(SCI.SETSEARCHFLAGS), wParam: UInt(flags), lParam: 0)
         var count = 0
         var searchFrom = 0
@@ -317,13 +315,55 @@ final class EditorView: NSObject {
         return count
     }
 
+    // MARK: - 标记所有匹配（indicator 高亮）
+
+    /// 高亮所有匹配，返回匹配数（indicator 0：圆角背景）
+    func markAllMatches(_ needle: String, flags: Int = 0) -> Int {
+        guard !needle.isEmpty else { return 0 }
+        clearMarkedMatches()
+        let docLen = length
+        _ = view.message(UInt32(SCI.SETSEARCHFLAGS), wParam: UInt(flags), lParam: 0)
+        let needleBytes = Array(needle.utf8)
+
+        // 配置 indicator 0：圆角背景 + 半透明黄
+        _ = view.message(UInt32(SCI.INDICSETSTYLE), wParam: 0, lParam: 6) // INDIC_ROUNDBOX
+        _ = view.message(UInt32(SCI.INDICSETFORE), wParam: 0, lParam: 0x40C8FF) // 0xBBGGRR 浅黄
+
+        var count = 0
+        var searchFrom = 0
+        while searchFrom <= docLen {
+            _ = view.message(UInt32(SCI.SETTARGETSTART), wParam: UInt(searchFrom), lParam: 0)
+            _ = view.message(UInt32(SCI.SETTARGETEND), wParam: UInt(docLen), lParam: 0)
+            let found = needleBytes.withUnsafeBufferPointer { buf -> Int in
+                let ptr = buf.baseAddress!
+                return Int(view.message(UInt32(SCI.SEARCHINTARGET), wParam: UInt(needleBytes.count), lParam: Int(bitPattern: ptr)))
+            }
+            if found < 0 { break }
+            let s = Int(view.message(UInt32(SCI.GETTARGETSTART), wParam: 0, lParam: 0))
+            let e = Int(view.message(UInt32(SCI.GETTARGETEND), wParam: 0, lParam: 0))
+            // 填充 indicator
+            _ = view.message(UInt32(SCI.SETINDICATORCURRENT), wParam: 0, lParam: 0)
+            _ = view.message(UInt32(SCI.SETINDICATORVALUE), wParam: 0, lParam: 1)
+            _ = view.message(UInt32(SCI.INDICATORFILLRANGE), wParam: UInt(s), lParam: e - s)
+            count += 1
+            searchFrom = e + 1 // 不重叠
+        }
+        return count
+    }
+
+    /// 清除所有标记高亮
+    func clearMarkedMatches() {
+        let docLen = length
+        _ = view.message(UInt32(SCI.SETINDICATORCURRENT), wParam: 0, lParam: 0)
+        _ = view.message(UInt32(SCI.INDICATORCLEARRANGE), wParam: 0, lParam: docLen)
+    }
+
     // MARK: - 多光标
 
     /// 选中所有匹配（多光标），返回匹配数
-    func selectAllMatches(_ needle: String, caseSensitive: Bool = false) -> Int {
+    func selectAllMatches(_ needle: String, flags: Int = 0) -> Int {
         guard !needle.isEmpty else { return 0 }
         let docLen = length
-        let flags: Int = caseSensitive ? 4 : 0
         _ = view.message(UInt32(SCI.SETSEARCHFLAGS), wParam: UInt(flags), lParam: 0)
         let needleBytes = Array(needle.utf8)
 
