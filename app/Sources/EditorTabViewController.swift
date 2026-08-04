@@ -141,6 +141,12 @@ extension EditorTabViewController: ScintillaNotificationProtocol {
         if n.nmhdr.code == Int32(SCN_UPDATEUI) {
             onCaretMove?()
         }
+        // 折叠边距点击 → 切换折叠（margin 1）
+        if n.nmhdr.code == Int32(SCN_MARGINCLICK) {
+            if n.margin == 1 {
+                editor.toggleFold(atLine: Int(n.line))
+            }
+        }
         // 宏录制通知：转发到 MacroManager
         if n.nmhdr.code == Int32(SCN_MACRORECORD) {
             MacroManager.shared.record(
