@@ -39,6 +39,7 @@ swiftc -O \
     app/Sources/EditorView.swift \
     app/Sources/EditorTabViewController.swift \
     app/Sources/EditorPane.swift \
+    app/Sources/TabBarView.swift \
     app/Sources/FileWatcher.swift \
     app/Sources/SessionStore.swift \
     app/Sources/MacroManager.swift \

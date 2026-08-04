@@ -1,13 +1,19 @@
 //
 //  EditorPane.swift
-//  分屏 pane：封装一个独立的 NSTabView（对应 Notepad++ 的视图概念）
+//  分屏 pane：自绘 TabBar + 内容区（对应 Notepad++ 的视图概念）
 //  每个 pane 有自己独立的标签组，可同时查看不同文件
 //
 import Cocoa
 
-final class EditorPane: NSView, NSTabViewDelegate {
-    let tabView = NSTabView()
+final class EditorPane: NSView {
+
+    // 自绘标签栏 + 内容容器
+    let tabBar = TabBarView()
+    private let contentView = NSView()
+
     private var tabs: [EditorTabViewController] = []
+    private var activeIndex: Int = -1
+    private var nextTabID: Int = 0
 
     // 状态变化回调（窗口层监听：标题/状态栏刷新）
     var onTabChange: ((EditorPane) -> Void)?
@@ -15,24 +21,50 @@ final class EditorPane: NSView, NSTabViewDelegate {
     var onTabsEmptied: ((EditorPane) -> Void)?
 
     var currentTab: EditorTabViewController? {
-        guard let item = tabView.selectedTabViewItem else { return nil }
-        return item.viewController as? EditorTabViewController
+        guard activeIndex >= 0, activeIndex < tabs.count else { return nil }
+        return tabs[activeIndex]
     }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        tabView.delegate = self
-        tabView.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(tabView)
-        NSLayoutConstraint.activate([
-            tabView.topAnchor.constraint(equalTo: topAnchor),
-            tabView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            tabView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            tabView.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ])
+        setupUI()
+        setupTabBarCallbacks()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
+
+    private func setupUI() {
+        tabBar.translatesAutoresizingMaskIntoConstraints = false
+        contentView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(tabBar)
+        addSubview(contentView)
+        NSLayoutConstraint.activate([
+            tabBar.topAnchor.constraint(equalTo: topAnchor),
+            tabBar.leadingAnchor.constraint(equalTo: leadingAnchor),
+            tabBar.trailingAnchor.constraint(equalTo: trailingAnchor),
+            tabBar.heightAnchor.constraint(equalToConstant: 30),
+            contentView.topAnchor.constraint(equalTo: tabBar.bottomAnchor),
+            contentView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            contentView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            contentView.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+    }
+
+    private func setupTabBarCallbacks() {
+        tabBar.onSelect = { [weak self] id in
+            self?.selectTab(id: id)
+        }
+        tabBar.onClose = { [weak self] id in
+            self?.closeTab(id: id)
+        }
+        tabBar.onNewTab = { [weak self] in
+            self?.onTabChange?(self!)
+            _ = self?.currentTab
+        }
+        tabBar.onReorder = { [weak self] from, to in
+            self?.reorderTabs(from: from, to: to)
+        }
+    }
 
     // MARK: - 标签管理
 
@@ -41,20 +73,49 @@ final class EditorPane: NSView, NSTabViewDelegate {
         let doc = NppDocument(url: url)
         doc.displayTitleOverride = titleOverride
         let vc = EditorTabViewController(document: doc)
-        vc.onStatusChange = onStatusChange
-        let item = NSTabViewItem(viewController: vc)
-        item.label = vc.title ?? doc.displayTitle
-        tabView.addTabViewItem(item)
-        tabView.selectTabViewItem(item)
+        vc.onStatusChange = { [weak self] _ in
+            onStatusChange("")
+            self?.refreshTabBar()
+        }
         tabs.append(vc)
+        activeIndex = tabs.count - 1
+        attachActiveView()
+        refreshTabBar()
         return vc
     }
 
+    /// 切换到指定 id 的标签（id = 索引 + 1，由 refreshTabBar 生成）
+    private func selectTab(id: Int) {
+        let idx = id - 1
+        guard idx >= 0, idx < tabs.count else { return }
+        activeIndex = idx
+        attachActiveView()
+        refreshTabBar()
+        onTabChange?(self)
+    }
+
+    /// 按 id 找索引（id = 索引 + 1）
+    private func indexOf(id: Int) -> Int? {
+        let idx = id - 1
+        return idx >= 0 && idx < tabs.count ? idx : nil
+    }
+
     func closeCurrentTab() -> Bool {
-        guard let item = tabView.selectedTabViewItem else { return false }
-        let vc = item.viewController as? EditorTabViewController
+        guard activeIndex >= 0, activeIndex < tabs.count else { return false }
+        return closeTab(at: activeIndex)
+    }
+
+    /// 关闭指定 id 的标签
+    private func closeTab(id: Int) {
+        if let idx = indexOf(id: id) {
+            _ = closeTab(at: idx)
+        }
+    }
+
+    private func closeTab(at index: Int) -> Bool {
+        let vc = tabs[index]
         // 未保存则确认
-        if let vc = vc, vc.editor.isModified {
+        if vc.editor.isModified {
             let alert = NSAlert()
             alert.messageText = "\(vc.document.displayTitle) 有未保存的修改"
             alert.informativeText = "要保存更改吗？"
@@ -69,13 +130,29 @@ final class EditorPane: NSView, NSTabViewDelegate {
                 return false
             }
         }
-        tabView.removeTabViewItem(item)
-        tabs.removeAll { $0 === vc }
+        tabs.remove(at: index)
+        if activeIndex >= tabs.count { activeIndex = tabs.count - 1 }
         if tabs.isEmpty {
+            activeIndex = -1
             onTabsEmptied?(self)
+        } else {
+            attachActiveView()
         }
+        refreshTabBar()
         onTabChange?(self)
         return true
+    }
+
+    /// 拖拽排序
+    private func reorderTabs(from: Int, to: Int) {
+        guard from >= 0, from < tabs.count, to >= 0, to < tabs.count, from != to else { return }
+        let vc = tabs.remove(at: from)
+        tabs.insert(vc, at: to)
+        if activeIndex == from { activeIndex = to }
+        else if from < activeIndex && to >= activeIndex { activeIndex -= 1 }
+        else if from > activeIndex && to <= activeIndex { activeIndex += 1 }
+        refreshTabBar()
+        onTabChange?(self)
     }
 
     /// 保持至少一个空标签
@@ -90,9 +167,34 @@ final class EditorPane: NSView, NSTabViewDelegate {
         tabs.map { $0.document }
     }
 
-    // MARK: - NSTabViewDelegate
+    // MARK: - 视图挂载
 
-    func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
-        onTabChange?(self)
+    private func attachActiveView() {
+        contentView.subviews.forEach { $0.removeFromSuperview() }
+        guard let vc = currentTab else { return }
+        let v = vc.view
+        v.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(v)
+        NSLayoutConstraint.activate([
+            v.topAnchor.constraint(equalTo: contentView.topAnchor),
+            v.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            v.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            v.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+        ])
+    }
+
+    // MARK: - 标签栏刷新
+
+    func refreshTabBar() {
+        var items: [TabItemInfo] = []
+        for (i, vc) in tabs.enumerated() {
+            items.append(TabItemInfo(
+                id: i + 1,
+                title: vc.document.displayTitle,
+                isModified: vc.editor.isModified,
+                isActive: i == activeIndex
+            ))
+        }
+        tabBar.setItems(items)
     }
 }
