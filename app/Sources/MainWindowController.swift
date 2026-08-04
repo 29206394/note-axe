@@ -44,8 +44,8 @@ final class MainWindowController: NSWindowController {
             backing: .buffered, defer: false
         )
         window.title = "NppX"
+        // 不恢复 autosave 位置（曾恢复到屏幕外导致交互异常），启动固定居中主屏
         window.center()
-        window.setFrameAutosaveName("NppXMainWindow")
         self.init(window: window)
         setupUI()
         setupMenu()
@@ -418,7 +418,7 @@ final class MainWindowController: NSWindowController {
         case NppxMsg.GETFILENAME:
             return tab.document.displayTitle.hashValue
         case NppxMsg.GETNBOPENFILES:
-            return panes.reduce(0) { $0 + $1.tabView.numberOfTabViewItems }
+            return panes.reduce(0) { $0 + $1.allTabDocuments().count }
         case NppxMsg.SAVECURRENTFILE:
             try? tab.save()
             return 1
