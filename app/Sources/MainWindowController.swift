@@ -30,6 +30,11 @@ final class MainWindowController: NSWindowController {
     private let wordButton = NSButton(checkboxWithTitle: "全字", target: nil, action: nil)
     private let regexButton = NSButton(checkboxWithTitle: ".*", target: nil, action: nil)
     private let markButton = NSButton(title: "标记", target: nil, action: nil)
+    private let fileSearchButton = NSButton(title: "在文件中查找", target: nil, action: nil)
+    // 文件搜索：结果面板 + 数据
+    private let fileSearchPanel = NSScrollView()
+    private let fileSearchTable = NSTableView()
+    private var fileSearchResults: [SearchResult] = []
 
     /// 当前查找 flags（SCFIND_MATCHCASE=4 SCFIND_WHOLEWORD=2 SCFIND_REGEXP=0x200000）
     private var currentSearchFlags: Int {
@@ -203,7 +208,12 @@ final class MainWindowController: NSWindowController {
         markButton.action = #selector(markAllAction(_:))
         markButton.toolTip = "高亮所有匹配（再次点击清除）"
 
-        let searchRow = NSStackView(views: [searchBar, replaceBar, replaceButton, caseButton, wordButton, regexButton, markButton])
+        fileSearchButton.bezelStyle = .rounded
+        fileSearchButton.target = self
+        fileSearchButton.action = #selector(fileSearchAction(_:))
+        fileSearchButton.toolTip = "在当前文件夹中搜索（⌘⇧F）"
+
+        let searchRow = NSStackView(views: [searchBar, replaceBar, replaceButton, caseButton, wordButton, regexButton, markButton, fileSearchButton])
         searchRow.orientation = .horizontal
         searchRow.spacing = 8
         searchRow.translatesAutoresizingMaskIntoConstraints = false
@@ -260,8 +270,25 @@ final class MainWindowController: NSWindowController {
         statusBarLeft.setContentHuggingPriority(.defaultHigh, for: .horizontal)
         statusBarRight.setContentHuggingPriority(.required, for: .horizontal)
 
+        // 文件搜索结果面板（默认隐藏，搜索后显示）
+        let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("result"))
+        col.title = "搜索结果"
+        col.width = 600
+        fileSearchTable.addTableColumn(col)
+        fileSearchTable.headerView = nil
+        fileSearchTable.rowHeight = 18
+        fileSearchTable.delegate = self
+        fileSearchTable.dataSource = self
+        fileSearchTable.target = self
+        fileSearchTable.doubleAction = #selector(fileSearchOpenResult(_:))
+        fileSearchPanel.documentView = fileSearchTable
+        fileSearchPanel.hasVerticalScroller = true
+        fileSearchPanel.translatesAutoresizingMaskIntoConstraints = false
+        fileSearchPanel.isHidden = true
+        fileSearchPanel.heightAnchor.constraint(equalToConstant: 160).isActive = true
+
         // 布局：搜索条 → 外层分屏（文件树|编辑区） → 状态栏
-        let vStack = NSStackView(views: [searchBox, outerSplitView, statusBar])
+        let vStack = NSStackView(views: [searchBox, fileSearchPanel, outerSplitView, statusBar])
         vStack.orientation = .vertical
         vStack.spacing = 0
         vStack.detachesHiddenViews = true
@@ -532,6 +559,65 @@ final class MainWindowController: NSWindowController {
             tab.editor.clearMarkedMatches()
             markButton.title = "标记"
         }
+    }
+
+    // MARK: - 在文件中查找
+
+    /// 文件搜索入口：确定目录（文件树已打开 → 用它；否则弹选择）
+    @objc func fileSearchAction(_ sender: Any?) {
+        guard !searchBar.stringValue.isEmpty else {
+            NSSound.beep()
+            return
+        }
+        if let root = fileTreeVC.rootURL {
+            runFileSearch(root: root)
+        } else {
+            let panel = NSOpenPanel()
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.prompt = "选择搜索目录"
+            panel.beginSheetModal(for: window!) { [weak self] resp in
+                guard resp == .OK, let url = panel.url else { return }
+                self?.fileTreeVC.openDirectory(url)
+                self?.fileTreeVC.view.isHidden = false
+                self?.runFileSearch(root: url)
+            }
+        }
+    }
+
+    /// 执行文件搜索（后台线程，主线程刷新）
+    private func runFileSearch(root: URL) {
+        let needle = searchBar.stringValue
+        let flags = currentSearchFlags
+        fileSearchButton.isEnabled = false
+        fileSearchButton.title = "搜索中…"
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let results = FileSearcher.search(root: root, needle: needle, flags: flags)
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.fileSearchResults = results
+                self.fileSearchTable.reloadData()
+                self.fileSearchPanel.isHidden = false
+                self.fileSearchButton.isEnabled = true
+                self.fileSearchButton.title = "在文件中查找"
+                self.statusBarRight.stringValue = "文件搜索: \(results.count) 处命中"
+            }
+        }
+    }
+
+    /// 双击结果 → 打开文件并跳转
+    @objc func fileSearchOpenResult(_ sender: Any?) {
+        let row = fileSearchTable.clickedRow
+        guard row >= 0, row < fileSearchResults.count else { return }
+        let result = fileSearchResults[row]
+        let tab = newTab(url: result.fileURL)
+        tab.editor.goToLine(result.line - 1)
+        // 选中匹配（行内字节范围 → 用行偏移计算绝对位置）
+        let lineStart = Int(tab.editor.view.message(UInt32(SCI.POSITIONFROMLINE), wParam: UInt(result.line - 1), lParam: 0))
+        let s = lineStart + result.matchRange.location
+        let e = s + result.matchRange.length
+        _ = tab.editor.view.message(UInt32(SCI.SETSEL), wParam: UInt(s), lParam: e)
+        updateStatus()
     }
 
     // MARK: - 状态栏
@@ -884,5 +970,41 @@ final class MainWindowController: NSWindowController {
             tab.editor.goToLine(n - 1)
             updateStatus()
         }
+    }
+}
+
+// MARK: - 文件搜索结果表
+
+extension MainWindowController: NSTableViewDataSource, NSTableViewDelegate {
+    func numberOfRows(in tableView: NSTableView) -> Int {
+        fileSearchResults.count
+    }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        guard row < fileSearchResults.count else { return nil }
+        let r = fileSearchResults[row]
+        let id = NSUserInterfaceItemIdentifier("result")
+        let cell: NSTableCellView
+        if let reused = tableView.makeView(withIdentifier: id, owner: nil) as? NSTableCellView {
+            cell = reused
+        } else {
+            cell = NSTableCellView()
+            cell.identifier = id
+            let tf = NSTextField(labelWithString: "")
+            tf.font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
+            tf.lineBreakMode = .byTruncatingTail
+            tf.translatesAutoresizingMaskIntoConstraints = false
+            cell.addSubview(tf)
+            cell.textField = tf
+            NSLayoutConstraint.activate([
+                tf.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
+                tf.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
+                tf.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            ])
+        }
+        let lineText = r.lineText.trimmingCharacters(in: .whitespaces)
+        cell.textField?.stringValue = "\(r.fileURL.lastPathComponent):\(r.line):\(r.column)  \(lineText)"
+        cell.textField?.toolTip = r.fileURL.path
+        return cell
     }
 }
