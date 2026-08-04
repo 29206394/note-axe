@@ -14,6 +14,8 @@ final class EditorTabViewController: NSViewController {
     var onStatusChange: ((String) -> Void)?
     // 光标/选区变化回调（SCN_UPDATEUI，实时刷新状态栏行/列/选中数）
     var onCaretMove: (() -> Void)?
+    // 缩放变化回调（Cmd+滚轮，刷新状态栏缩放百分比）
+    var onZoomChange: (() -> Void)?
 
     init(document: NppDocument) {
         self.document = document
@@ -33,6 +35,9 @@ final class EditorTabViewController: NSViewController {
         }
         editor.markSaved()
         editor.view.delegate = self
+        editor.onZoomChange = { [weak self] in
+            self?.onZoomChange?()
+        }
         startFileWatching()
     }
 

@@ -50,6 +50,7 @@ swiftc -O \
     app/Sources/ScintillaConstants.swift \
     app/Sources/MainWindowController.swift \
     app/Sources/ThemeManager.swift \
+    app/Sources/ZoomableScintillaView.swift \
     "$BUILD_DIR/app/NppLexerBridge.o" \
     "$BUILD_DIR/libScintilla.a" \
     "$BUILD_DIR/libLexilla.a" \

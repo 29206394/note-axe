@@ -6,16 +6,22 @@ import Cocoa
 
 /// 单个编辑器视图（一个文档标签对应一个实例）
 final class EditorView: NSObject {
-    let view: ScintillaView
+    let view: ZoomableScintillaView
 
     // 当前 lexer 桥（持有引用防释放）
     private var currentLexer: NppLexerBridge?
+    // 缩放变化回调（状态栏显示缩放百分比）
+    var onZoomChange: (() -> Void)?
 
     init(frame: NSRect) {
-        view = ScintillaView(frame: frame)
+        view = ZoomableScintillaView(frame: frame)
         super.init()
         setupDefaults()
         applyTheme(ThemeManager.shared.current)
+        // Cmd+滚轮 → 缩放
+        view.onZoom = { [weak self] direction in
+            self?.zoom(by: direction)
+        }
         // 主题切换广播 → 自动换肤
         NotificationCenter.default.addObserver(
             self, selector: #selector(themeChanged),
@@ -289,6 +295,46 @@ final class EditorView: NSObject {
         case 2: return "LF"   // SC_EOL_LF
         default: return "LF"
         }
+    }
+
+    // MARK: - 缩放
+
+    /// 当前缩放百分比（基准 100% = 默认字号 13pt）
+    var zoomPercent: Int {
+        let base = Int(view.message(UInt32(SCI.STYLEGETSIZE), wParam: 32, lParam: 0)) // STYLE_DEFAULT
+        let zoom = Int(view.message(UInt32(SCI.GETZOOM), wParam: 0, lParam: 0))
+        guard base > 0 else { return 100 }
+        return Int((Double(base + zoom) / Double(base) * 100).rounded())
+    }
+
+    /// 缩放（direction: 1 放大 / -1 缩小）——用 Scintilla 原生逐点缩放
+    func zoom(by direction: Int) {
+        let zoom = Int(view.message(UInt32(SCI.GETZOOM), wParam: 0, lParam: 0))
+        // 逐点缩放；50%–400% 约对应 zoom ∈ [-6, +33]（11pt 基准）
+        let next = direction > 0 ? zoom + 1 : zoom - 1
+        guard next >= -6, next <= 33 else { return }
+        if direction > 0 {
+            _ = view.message(UInt32(SCI.ZOOMIN), wParam: 0, lParam: 0)
+        } else {
+            _ = view.message(UInt32(SCI.ZOOMOUT), wParam: 0, lParam: 0)
+        }
+        onZoomChange?()
+    }
+
+    /// 设置缩放百分比（换算为 Scintilla zoom 点数增量）
+    func setZoomPercent(_ percent: Int) {
+        let base = Int(view.message(UInt32(SCI.STYLEGETSIZE), wParam: 32, lParam: 0))
+        guard base > 0 else { return }
+        let clamped = min(400, max(50, percent))
+        let zoom = Int((Double(base) * Double(clamped) / 100.0).rounded()) - base
+        // zoom 可为负（缩小）；UInt(bitPattern:) 保留二进制表示
+        _ = view.message(UInt32(SCI.SETZOOM), wParam: UInt(bitPattern: zoom), lParam: 0)
+        onZoomChange?()
+    }
+
+    /// 重置为 100%
+    func resetZoom() {
+        setZoomPercent(100)
     }
 
     // MARK: - 编辑操作
