@@ -39,6 +39,11 @@ final class TabBarView: NSView {
     private let closeButtonSize: CGFloat = 14
     private let padding: CGFloat = 8
 
+    // 溢出滚动
+    private var contentOffsetX: CGFloat = 0
+    private let scrollStep: CGFloat = 80
+    private let arrowWidth: CGFloat = 22
+
     // MARK: - 生命周期
 
     override init(frame frameRect: NSRect) {
@@ -74,6 +79,7 @@ final class TabBarView: NSView {
     func setItems(_ newItems: [TabItemInfo]) {
         items = newItems
         if hoverCloseID != nil { hoverCloseID = nil }
+        clampScrollOffset()
         needsDisplay = true
     }
 
@@ -82,11 +88,80 @@ final class TabBarView: NSView {
         return nextID
     }
 
+    // MARK: - 溢出滚动
+
+    /// 内容总宽（所有标签 + 新建按钮，不含滚动偏移）
+    private var totalContentWidth: CGFloat {
+        var x: CGFloat = 4
+        for item in items {
+            let titleWidth = (item.title as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12)]).width
+            let width = max(minTabWidth, min(maxTabWidth, titleWidth + padding * 2 + closeButtonSize + 6))
+            x += width + 2
+        }
+        return x + 26 // + 按钮
+    }
+
+    /// 可滚动范围
+    private var maxScrollX: CGFloat {
+        max(0, totalContentWidth - bounds.width + 8)
+    }
+
+    /// 是否溢出（标签超出可视宽度）
+    var isOverflowing: Bool {
+        maxScrollX > 0
+    }
+
+    private func clampScrollOffset() {
+        contentOffsetX = min(max(0, contentOffsetX), maxScrollX)
+    }
+
+    /// 按步长滚动（direction: -1 左 / 1 右）
+    func scrollByStep(_ direction: Int) {
+        contentOffsetX += CGFloat(direction) * scrollStep
+        clampScrollOffset()
+        needsDisplay = true
+    }
+
+    /// 当前可视滚动条位置比例（0–1，供绘制滚动条）
+    private var scrollRatio: CGFloat {
+        guard maxScrollX > 0 else { return 0 }
+        return contentOffsetX / maxScrollX
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard isOverflowing else {
+            super.scrollWheel(with: event)
+            return
+        }
+        var delta = event.scrollingDeltaX
+        if delta == 0 {
+            // 纵向滚轮在标签栏里转横向滚动
+            delta = event.scrollingDeltaY
+        }
+        contentOffsetX -= delta
+        clampScrollOffset()
+        needsDisplay = true
+        // 到达边界且还有滚动输入 → 交还滚动（避免事件吞掉）
+        if (contentOffsetX <= 0 && delta < 0) || (contentOffsetX >= maxScrollX && delta > 0) {
+            super.scrollWheel(with: event)
+        }
+    }
+
+    /// 左右箭头 frame（溢出时绘制在右侧）
+    private func arrowFrames() -> (left: CGRect, right: CGRect)? {
+        guard isOverflowing else { return nil }
+        let y: CGFloat = 2
+        let height = tabHeight
+        let right = CGRect(x: bounds.width - arrowWidth, y: y, width: arrowWidth, height: height)
+        let left = CGRect(x: bounds.width - arrowWidth * 2, y: y, width: arrowWidth, height: height)
+        return (left, right)
+    }
+
     // MARK: - 布局计算
 
-    /// 各标签的 frame（横向排布）
+    /// 各标签的 frame（横向排布，应用滚动偏移）
     func tabFrames() -> [CGRect] {
-        var x: CGFloat = 4
+        var x: CGFloat = 4 - contentOffsetX
         var frames: [CGRect] = []
         for item in items {
             let titleWidth = (item.title as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12)]).width
@@ -182,12 +257,54 @@ final class TabBarView: NSView {
         path.line(to: NSPoint(x: cx, y: cy + 4))
         path.lineWidth = 1.5
         path.stroke()
+
+        // 溢出箭头 + 滚动条
+        if let arrows = arrowFrames() {
+            drawArrow(in: arrows.left, pointingLeft: true, color: theme.tabInactiveFG)
+            drawArrow(in: arrows.right, pointingLeft: false, color: theme.tabInactiveFG)
+            // 底部滚动条（表示可视位置）
+            let track = NSRect(x: arrows.right.maxX + 2, y: bounds.height - 3, width: bounds.width - arrows.right.maxX - 4, height: 2)
+            theme.tabSeparator.withAlphaComponent(0.5).setFill()
+            NSBezierPath(roundedRect: track, xRadius: 1, yRadius: 1).fill()
+        }
+    }
+
+    /// 绘制三角箭头（◀ / ▶）
+    private func drawArrow(in frame: CGRect, pointingLeft: Bool, color: NSColor) {
+        color.setFill()
+        let path = NSBezierPath()
+        let cy = frame.midY
+        let s: CGFloat = 5
+        if pointingLeft {
+            path.move(to: NSPoint(x: frame.midX + s, y: cy - s))
+            path.line(to: NSPoint(x: frame.midX + s, y: cy + s))
+            path.line(to: NSPoint(x: frame.midX - s, y: cy))
+        } else {
+            path.move(to: NSPoint(x: frame.midX - s, y: cy - s))
+            path.line(to: NSPoint(x: frame.midX - s, y: cy + s))
+            path.line(to: NSPoint(x: frame.midX + s, y: cy))
+        }
+        path.close()
+        path.fill()
     }
 
     // MARK: - 鼠标交互
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
+
+        // 溢出箭头：◀ 向左滚动 / ▶ 向右滚动
+        if let arrows = arrowFrames() {
+            if arrows.left.contains(point) {
+                scrollByStep(-1)
+                return
+            }
+            if arrows.right.contains(point) {
+                scrollByStep(1)
+                return
+            }
+        }
+
         guard let hit = hitTestTab(at: point) else { return }
 
         // 中键关闭

@@ -79,8 +79,10 @@ final class EditorPane: NSView {
         }
         vc.onCaretMove = onCaretMove
         vc.onZoomChange = onZoomChange
-        tabs.append(vc)
-        activeIndex = tabs.count - 1
+        // 新标签插到当前激活标签之后（Notepad++ 行为）；无激活则追加末尾
+        let insertIndex = (activeIndex >= 0 && activeIndex < tabs.count) ? activeIndex + 1 : tabs.count
+        tabs.insert(vc, at: insertIndex)
+        activeIndex = insertIndex
         attachActiveView()
         refreshTabBar()
         return vc
