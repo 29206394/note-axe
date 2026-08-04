@@ -55,6 +55,13 @@ final class EditorView: NSObject {
         _ = view.message(UInt32(SCI.SETSELBACK), wParam: 1, lParam: ThemeManager.scintillaColor(theme.selectionBG))
         // 光标
         _ = view.message(UInt32(SCI.SETCARETFORE), wParam: UInt(ThemeManager.scintillaColor(theme.caretFG)), lParam: 0)
+        // 折叠 marker 颜色（30=+ 31=- 及辅助线）
+        let markerFG = ThemeManager.scintillaColor(theme.tabInactiveFG)
+        let markerBG = ThemeManager.scintillaColor(theme.editorBG)
+        for marker in [25, 26, 27, 28, 29, 30, 31] {
+            _ = view.message(UInt32(SCI.MARKERSETFORE), wParam: UInt(marker), lParam: markerFG)
+            _ = view.message(UInt32(SCI.MARKERSETBACK), wParam: UInt(marker), lParam: markerBG)
+        }
         colourise()
     }
 
@@ -65,11 +72,66 @@ final class EditorView: NSObject {
         view.setFontName("Menlo", size: 13, bold: false, italic: false)
         // UTF-8
         view.message(UInt32(SCI.SETCODEPAGE), wParam: 65001, lParam: 0)
-        // 行号边距
+        // 行号边距（margin 0）
         view.message(UInt32(SCI.SETMARGINTYPEN), wParam: 0, lParam: 1) // SC_MARGIN_NUMBER
         view.message(UInt32(SCI.SETMARGINWIDTHN), wParam: 0, lParam: 40)
+        // 折叠边距（margin 1：symbol 型 + 可点击）
+        setupFoldMargin()
         // 语法高亮默认样式
         resetDefaultStyles()
+    }
+
+    // MARK: - 代码折叠
+
+    /// 配置折叠边距：symbol 类型、marker 图标、点击切换
+    private func setupFoldMargin() {
+        let foldMargin = 1
+        // margin 1：symbol 型（放折叠箭头）
+        view.message(UInt32(SCI.SETMARGINTYPEN), wParam: UInt(foldMargin), lParam: 0) // SC_MARGIN_SYMBOL
+        view.message(UInt32(SCI.SETMARGINWIDTHN), wParam: UInt(foldMargin), lParam: 16)
+        // 用 fold 掩码位（SC_MASK_FOLDERS = 0xFE000000）
+        view.message(UInt32(SCI.SETMARGINMASKN), wParam: UInt(foldMargin), lParam: 0xFE000000)
+        // 点击 margin 触发 SCN_MARGINCLICK
+        view.message(UInt32(SCI.SETMARGINSENSITIVEN), wParam: UInt(foldMargin), lParam: 1)
+        // 折叠辅助线（虚线）
+        view.message(UInt32(SCI.SETFOLDFLAGS), wParam: 16, lParam: 0) // SC_FOLDFLAG_LINEAFTER_CONTRACTED=16 精简
+
+        // 定义折叠 marker：SC_MARKNUM_FOLDER(30) 用 + ，FOLDEROPEN(31) 用 -
+        view.message(UInt32(SCI.MARKERDEFINE), wParam: 30, lParam: 8)  // SC_MARK_PLUS
+        view.message(UInt32(SCI.MARKERDEFINE), wParam: 31, lParam: 7)  // SC_MARK_MINUS
+        view.message(UInt32(SCI.MARKERDEFINE), wParam: 29, lParam: 9)  // SC_MARKNUM_FOLDERSUB → SC_MARK_VLINE
+        view.message(UInt32(SCI.MARKERDEFINE), wParam: 25, lParam: 10) // SC_MARKNUM_FOLDEREND → SC_MARK_LCORNER
+        view.message(UInt32(SCI.MARKERDEFINE), wParam: 26, lParam: 11) // SC_MARKNUM_FOLDEROPENMID → SC_MARK_TCORNER
+        view.message(UInt32(SCI.MARKERDEFINE), wParam: 27, lParam: 10) // SC_MARKNUM_FOLDERMIDTAIL → SC_MARK_LCORNER
+        view.message(UInt32(SCI.MARKERDEFINE), wParam: 28, lParam: 9)  // SC_MARKNUM_FOLDERTAIL → SC_MARK_VLINE
+    }
+
+    /// 启用/禁用代码折叠（语言挂载后调用；纯文本无折叠）
+    func setFoldingEnabled(_ enabled: Bool) {
+        if enabled {
+            setProperty("fold", value: "1")
+            setProperty("fold.compact", value: "0")
+        } else {
+            setProperty("fold", value: "0")
+        }
+    }
+
+    /// 设置 lexer 属性（SCI_SETPROPERTY：wParam=key 指针，lParam=value 指针）
+    func setProperty(_ key: String, value: String) {
+        let keyBytes = Array(key.utf8) + [0]
+        let valBytes = Array(value.utf8) + [0]
+        keyBytes.withUnsafeBufferPointer { kbuf in
+            valBytes.withUnsafeBufferPointer { vbuf in
+                _ = view.message(UInt32(SCI.SETPROPERTY),
+                                 wParam: UInt(bitPattern: kbuf.baseAddress!),
+                                 lParam: Int(bitPattern: vbuf.baseAddress!))
+            }
+        }
+    }
+
+    /// 切换某行折叠状态（margin click 调用）
+    func toggleFold(atLine line: Int) {
+        _ = view.message(UInt32(SCI.TOGGLEFOLD), wParam: UInt(line), lParam: 0)
     }
 
     private func resetDefaultStyles() {
@@ -111,6 +173,7 @@ final class EditorView: NSObject {
         // 1. 解除旧 lexer（Scintilla 释放旧实例所有权）
         _ = view.message(UInt32(SCI.SETILEXER), wParam: 0, lParam: 0)
         currentLexer = nil
+        setFoldingEnabled(false)
 
         guard let name = lexerName, !name.isEmpty else {
             return // 纯文本：不挂 lexer
@@ -124,6 +187,8 @@ final class EditorView: NSObject {
         let raw = bridge.rawLexer // UnsafeMutableRawPointer
         // 3. 挂载新 lexer（Scintilla 接管所有权）
         _ = view.message(UInt32(SCI.SETILEXER), wParam: 0, lParam: Int(bitPattern: raw))
+        // 4. 启用折叠（lexer 需在挂载后接收属性；cpp/hypertext 等支持）
+        setFoldingEnabled(true)
         colourise()
     }
 
