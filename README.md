@@ -56,6 +56,16 @@ open build/Release/NppX.app
 - 代码折叠：折叠边距 + marker + 点击切换（cpp/hypertext 等语言）
 - 缩放控制：Cmd+滚轮逐点缩放（50%–400%），状态栏显示百分比
 
+### P4 — 编辑与窗口增强
+
+- 括号匹配高亮（光标实时配对，主题色）
+- 行操作：删除/复制/上移/下移当前行；大小写转换
+- 编码转换（UTF-8/BOM/UTF-16）与行结束符转换（LF/CRLF/CR）子菜单
+- 书签：切换/上一个/下一个（循环），独立书签列
+- 多光标：选中所有匹配（配合查找框）
+- 查找升级：大小写/全字/正则选项 + 标记所有匹配（高亮/一键清除）
+- 窗口管理：最近文件（上限 10，动态菜单）、关闭全部、保存全部
+
 ## 关键机制
 
 - **SCI 消息**：826 个常量由 `gen_scintilla_constants.py` 从 Scintilla.h 自动生成（单一真源，禁止手抄）
@@ -78,6 +88,10 @@ swiftc -o /tmp/tabbar_overflow_test tabbar_overflow_test.swift app/Sources/TabBa
 - `macro_test.mm`：宏录制/回放
 - `tabbar_test.swift`：自绘标签栏交互
 - `tabbar_overflow_test.swift`：标签栏溢出滚动
+- `edit_test.swift`：括号匹配/行操作/EOL（P4-A）
+- `bookmark_test.swift`：书签/多光标（P4-C）
+- `find_test.swift`：查找 flags/标记（P4-B）
+- `window_test.swift`：最近文件逻辑（P4-D）
 
 ## 许可证
 
