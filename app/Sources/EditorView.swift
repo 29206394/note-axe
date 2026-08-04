@@ -73,6 +73,9 @@ final class EditorView: NSObject {
             _ = view.message(UInt32(SCI.MARKERSETFORE), wParam: UInt(marker), lParam: markerFG)
             _ = view.message(UInt32(SCI.MARKERSETBACK), wParam: UInt(marker), lParam: markerBG)
         }
+        // 书签 marker（0）用主题强调色
+        _ = view.message(UInt32(SCI.MARKERSETFORE), wParam: UInt(Self.bookmarkMarker), lParam: ThemeManager.scintillaColor(theme.braceMatchBG))
+        _ = view.message(UInt32(SCI.MARKERSETBACK), wParam: UInt(Self.bookmarkMarker), lParam: ThemeManager.scintillaColor(theme.editorBG))
         colourise()
     }
 
@@ -88,8 +91,55 @@ final class EditorView: NSObject {
         view.message(UInt32(SCI.SETMARGINWIDTHN), wParam: 0, lParam: 40)
         // 折叠边距（margin 1：symbol 型 + 可点击）
         setupFoldMargin()
+        // 书签边距（margin 2：书签图标列）
+        setupBookmarkMargin()
+        // 多光标支持
+        view.message(UInt32(SCI.SETMULTIPLESELECTION), wParam: 1, lParam: 0)
+        view.message(UInt32(SCI.SETADDITIONALSELECTIONTYPING), wParam: 1, lParam: 0)
+        view.message(UInt32(SCI.SETMULTIPASTE), wParam: 1, lParam: 0) // SC_MULTIPASTE_EACH
         // 语法高亮默认样式
         resetDefaultStyles()
+    }
+
+    // MARK: - 书签
+
+    /// 书签 marker 编号（独立于折叠 marker 25-31）
+    static let bookmarkMarker = 0
+
+    /// 配置书签边距：symbol 型、书签图标、仅含书签 mask
+    private func setupBookmarkMargin() {
+        let margin = 2
+        view.message(UInt32(SCI.SETMARGINTYPEN), wParam: UInt(margin), lParam: 0) // SC_MARGIN_SYMBOL
+        view.message(UInt32(SCI.SETMARGINWIDTHN), wParam: UInt(margin), lParam: 16)
+        view.message(UInt32(SCI.SETMARGINMASKN), wParam: UInt(margin), lParam: 1 << Self.bookmarkMarker)
+        view.message(UInt32(SCI.MARKERDEFINE), wParam: UInt(Self.bookmarkMarker), lParam: 31) // SC_MARK_BOOKMARK
+    }
+
+    /// 当前行切换书签
+    func toggleBookmark() {
+        let line = currentLine
+        let mask = Int(view.message(UInt32(SCI.MARKERGET), wParam: UInt(line), lParam: 0))
+        if mask & (1 << Self.bookmarkMarker) != 0 {
+            _ = view.message(UInt32(SCI.MARKERDELETE), wParam: UInt(line), lParam: Self.bookmarkMarker)
+        } else {
+            _ = view.message(UInt32(SCI.MARKERADD), wParam: UInt(line), lParam: Self.bookmarkMarker)
+        }
+    }
+
+    /// 跳转到下一个书签（循环）
+    func gotoNextBookmark() {
+        let start = currentLine + 1
+        let found = Int(view.message(UInt32(SCI.MARKERNEXT), wParam: UInt(start), lParam: 1 << Self.bookmarkMarker))
+        let line = found >= 0 ? found : Int(view.message(UInt32(SCI.MARKERNEXT), wParam: 0, lParam: 1 << Self.bookmarkMarker))
+        if line >= 0 { goToLine(line) }
+    }
+
+    /// 跳转到上一个书签（循环）
+    func gotoPrevBookmark() {
+        let start = currentLine - 1
+        let found = Int(view.message(UInt32(SCI.MARKERPREVIOUS), wParam: UInt(max(0, start)), lParam: 1 << Self.bookmarkMarker))
+        let line = found >= 0 ? found : Int(view.message(UInt32(SCI.MARKERPREVIOUS), wParam: UInt(lineCount - 1), lParam: 1 << Self.bookmarkMarker))
+        if line >= 0 { goToLine(line) }
     }
 
     // MARK: - 代码折叠
@@ -265,6 +315,51 @@ final class EditorView: NSObject {
             searchFrom = ts + max(1, replBytes.count)
         }
         return count
+    }
+
+    // MARK: - 多光标
+
+    /// 选中所有匹配（多光标），返回匹配数
+    func selectAllMatches(_ needle: String, caseSensitive: Bool = false) -> Int {
+        guard !needle.isEmpty else { return 0 }
+        let docLen = length
+        let flags: Int = caseSensitive ? 4 : 0
+        _ = view.message(UInt32(SCI.SETSEARCHFLAGS), wParam: UInt(flags), lParam: 0)
+        let needleBytes = Array(needle.utf8)
+
+        // 收集所有命中范围
+        var ranges: [(Int, Int)] = []
+        var searchFrom = 0
+        while searchFrom <= docLen {
+            _ = view.message(UInt32(SCI.SETTARGETSTART), wParam: UInt(searchFrom), lParam: 0)
+            _ = view.message(UInt32(SCI.SETTARGETEND), wParam: UInt(docLen), lParam: 0)
+            let found = needleBytes.withUnsafeBufferPointer { buf -> Int in
+                let ptr = buf.baseAddress!
+                return Int(view.message(UInt32(SCI.SEARCHINTARGET), wParam: UInt(needleBytes.count), lParam: Int(bitPattern: ptr)))
+            }
+            if found < 0 { break }
+            let s = Int(view.message(UInt32(SCI.GETTARGETSTART), wParam: 0, lParam: 0))
+            let e = Int(view.message(UInt32(SCI.GETTARGETEND), wParam: 0, lParam: 0))
+            ranges.append((s, e))
+            searchFrom = e + 1 // 不重叠
+        }
+
+        // 多光标：主选区 + ADDSELECTION 附加
+        _ = view.message(UInt32(SCI.CLEARSELECTIONS), wParam: 0, lParam: 0)
+        for (i, r) in ranges.enumerated() {
+            if i == 0 {
+                _ = view.message(UInt32(SCI.SETSEL), wParam: UInt(r.0), lParam: r.1)
+            } else {
+                _ = view.message(UInt32(SCI.ADDSELECTION), wParam: UInt(r.0), lParam: r.1)
+            }
+        }
+        return ranges.count
+    }
+
+    /// 清除所有光标（保留主光标）
+    func clearAdditionalSelections() {
+        _ = view.message(UInt32(SCI.CLEARSELECTIONS), wParam: 0, lParam: 0)
+        _ = view.message(UInt32(SCI.SETSEL), wParam: 0, lParam: 0)
     }
 
     // MARK: - 光标信息

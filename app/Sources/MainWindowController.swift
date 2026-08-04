@@ -575,6 +575,21 @@ final class MainWindowController: NSWindowController {
         menuItem(editMenu, "查找", #selector(menuFind(_:)), "f")
         menuItem(editMenu, "查找下一个", #selector(menuFindNext(_:)), "g")
         editMenu.addItem(.separator())
+        // 书签子菜单
+        let bmItem = NSMenuItem(title: "书签", action: nil, keyEquivalent: "")
+        let bmMenu = NSMenu(title: "书签")
+        bmItem.submenu = bmMenu
+        let bmActions: [(String, Selector)] = [
+            ("切换书签", #selector(menuToggleBookmark(_:))),
+            ("下一个书签", #selector(menuNextBookmark(_:))),
+            ("上一个书签", #selector(menuPrevBookmark(_:))),
+        ]
+        for (title, action) in bmActions {
+            menuItem(bmMenu, title, action, "")
+        }
+        editMenu.addItem(bmItem)
+        menuItem(editMenu, "选中所有匹配", #selector(menuSelectAllMatches(_:)), "")
+        editMenu.addItem(.separator())
         menuItem(editMenu, "开始录制宏", #selector(menuStartMacro(_:)), "")
         menuItem(editMenu, "停止录制宏", #selector(menuStopMacro(_:)), "")
         menuItem(editMenu, "回放宏", #selector(menuPlaybackMacro(_:)), "")
@@ -671,6 +686,27 @@ final class MainWindowController: NSWindowController {
         guard let tab = currentTab, let mode = sender.representedObject as? Int else { return }
         tab.editor.convertEOL(to: mode)
         updateStatus()
+    }
+
+    // MARK: - 书签 / 多光标动作
+
+    @objc func menuToggleBookmark(_ sender: Any?) {
+        currentTab?.editor.toggleBookmark()
+        updateStatus()
+    }
+    @objc func menuNextBookmark(_ sender: Any?) {
+        currentTab?.editor.gotoNextBookmark()
+        updateStatus()
+    }
+    @objc func menuPrevBookmark(_ sender: Any?) {
+        currentTab?.editor.gotoPrevBookmark()
+        updateStatus()
+    }
+    @objc func menuSelectAllMatches(_ sender: Any?) {
+        guard let tab = currentTab, !searchBar.stringValue.isEmpty else { return }
+        let count = tab.editor.selectAllMatches(searchBar.stringValue)
+        updateStatus()
+        if count == 0 { NSSound.beep() }
     }
 
     // MARK: - 主题动作
