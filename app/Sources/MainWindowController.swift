@@ -80,17 +80,17 @@ final class MainWindowController: NSWindowController {
         for files in panes {
             let pane = makePane()
             if files.isEmpty {
-                pane.ensurePlaceholderTab(titleOverride: nextUntitledName(), onStatusChange: statusChangeHandler(), onCaretMove: caretMoveHandler())
+                pane.ensurePlaceholderTab(titleOverride: nextUntitledName(), onStatusChange: statusChangeHandler(), onCaretMove: caretMoveHandler(), onZoomChange: zoomChangeHandler())
             } else {
                 for path in files {
                     let url = URL(fileURLWithPath: path)
                     // 文件已删除则跳过
                     guard FileManager.default.fileExists(atPath: path) else { continue }
-                    pane.addTab(url: url, titleOverride: nil, onStatusChange: statusChangeHandler(), onCaretMove: caretMoveHandler())
+                    pane.addTab(url: url, titleOverride: nil, onStatusChange: statusChangeHandler(), onCaretMove: caretMoveHandler(), onZoomChange: zoomChangeHandler())
                 }
                 // pane 内文件全部失效则补空标签
                 if pane.currentTab == nil {
-                    pane.ensurePlaceholderTab(titleOverride: nextUntitledName(), onStatusChange: statusChangeHandler(), onCaretMove: caretMoveHandler())
+                    pane.ensurePlaceholderTab(titleOverride: nextUntitledName(), onStatusChange: statusChangeHandler(), onCaretMove: caretMoveHandler(), onZoomChange: zoomChangeHandler())
                 }
             }
             splitView.adjustSubviews()
@@ -257,7 +257,7 @@ final class MainWindowController: NSWindowController {
         if panes.count > 1 {
             removePane(pane)
         } else {
-            pane.ensurePlaceholderTab(titleOverride: nextUntitledName(), onStatusChange: { [weak self] _ in self?.updateStatus() }, onCaretMove: caretMoveHandler())
+            pane.ensurePlaceholderTab(titleOverride: nextUntitledName(), onStatusChange: { [weak self] _ in self?.updateStatus() }, onCaretMove: caretMoveHandler(), onZoomChange: zoomChangeHandler())
         }
         updateStatus()
     }
@@ -284,12 +284,17 @@ final class MainWindowController: NSWindowController {
         { [weak self] in self?.refreshStatusBar() }
     }
 
+    /// 缩放变化回调（供 pane 绑定，刷新状态栏缩放百分比）
+    private func zoomChangeHandler() -> (() -> Void)? {
+        { [weak self] in self?.refreshStatusBar() }
+    }
+
     // MARK: - 标签管理
 
     @discardableResult
     func newTab(url: URL? = nil) -> EditorTabViewController {
         let pane = activePane ?? panes.first ?? makePane()
-        let vc = pane.addTab(url: url, titleOverride: nextUntitledName(), onStatusChange: statusChangeHandler(), onCaretMove: caretMoveHandler())
+        let vc = pane.addTab(url: url, titleOverride: nextUntitledName(), onStatusChange: statusChangeHandler(), onCaretMove: caretMoveHandler(), onZoomChange: zoomChangeHandler())
         updateStatus()
         return vc
     }
@@ -304,7 +309,7 @@ final class MainWindowController: NSWindowController {
 
     @objc func menuSplitVertical(_ sender: Any?) {
         let pane = makePane()
-        pane.ensurePlaceholderTab(titleOverride: nextUntitledName(), onStatusChange: statusChangeHandler(), onCaretMove: caretMoveHandler())
+        pane.ensurePlaceholderTab(titleOverride: nextUntitledName(), onStatusChange: statusChangeHandler(), onCaretMove: caretMoveHandler(), onZoomChange: zoomChangeHandler())
         splitView.adjustSubviews()
         updateStatus()
     }
@@ -458,7 +463,7 @@ final class MainWindowController: NSWindowController {
             sizeDesc = ByteCountFormatter.string(fromByteCount: size.int64Value, countStyle: .file)
         }
         statusBarLeft.stringValue = "行 \(line) : 列 \(col)    选中 \(sel) 字符"
-        statusBarRight.stringValue = "长度 \(len)    \(sizeDesc)    \(eol)    \(enc)    语言: \(lang) \(mod)"
+        statusBarRight.stringValue = "长度 \(len)    \(sizeDesc)    \(eol)    \(enc)    语言: \(lang)    \(tab.editor.zoomPercent)% \(mod)"
     }
 
     /// 主程序响应插件的 NPPM_ 风格消息
