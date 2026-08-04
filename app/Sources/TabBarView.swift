@@ -44,9 +44,25 @@ final class TabBarView: NSView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
+        // 主题切换广播 → 自动换肤
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(themeChanged),
+            name: ThemeManager.themeChangedNotification, object: nil
+        )
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    @objc private func themeChanged() {
+        needsDisplay = true
+    }
+
+    /// 当前主题
+    private var theme: NppTheme { ThemeManager.shared.current }
 
     override var intrinsicContentSize: NSSize {
         NSSize(width: NSView.noIntrinsicMetric, height: tabHeight + 6)
@@ -110,11 +126,11 @@ final class TabBarView: NSView {
         super.draw(dirtyRect)
 
         // 背景
-        NSColor.windowBackgroundColor.setFill()
+        theme.tabBarBG.setFill()
         dirtyRect.fill()
 
         // 底部线（激活标签的基准线）
-        NSColor.separatorColor.setFill()
+        theme.tabSeparator.setFill()
         NSRect(x: 0, y: 0, width: bounds.width, height: 1).fill()
 
         let frames = tabFrames()
@@ -124,7 +140,7 @@ final class TabBarView: NSView {
             let frame = frames[i]
             // 激活标签背景
             if item.isActive {
-                NSColor.controlBackgroundColor.setFill()
+                theme.tabActiveBG.setFill()
                 NSBezierPath(roundedRect: NSRect(x: frame.minX, y: frame.minY, width: frame.width, height: frame.height - 1),
                              xRadius: 4, yRadius: 4).fill()
             }
@@ -132,7 +148,7 @@ final class TabBarView: NSView {
             let textX = frame.minX + padding
             let attr: [NSAttributedString.Key: Any] = [
                 .font: NSFont.systemFont(ofSize: 12),
-                .foregroundColor: item.isActive ? NSColor.labelColor : NSColor.secondaryLabelColor,
+                .foregroundColor: item.isActive ? theme.tabActiveFG : theme.tabInactiveFG,
             ]
             var title = item.title
             if item.isModified { title += " ●" }
@@ -141,7 +157,7 @@ final class TabBarView: NSView {
             // × 按钮
             let closeFrame = closeButtonFrame(in: frame)
             if hoverCloseID == item.id || item.isActive {
-                let color: NSColor = hoverCloseID == item.id ? .secondaryLabelColor : .tertiaryLabelColor
+                let color: NSColor = hoverCloseID == item.id ? theme.tabInactiveFG : theme.tabSeparator
                 color.setStroke()
                 let path = NSBezierPath()
                 let s: CGFloat = 5
@@ -157,7 +173,7 @@ final class TabBarView: NSView {
 
         // + 按钮
         let plusFrame = frames[items.count]
-        NSColor.secondaryLabelColor.setStroke()
+        theme.tabInactiveFG.setStroke()
         let path = NSBezierPath()
         let cx = plusFrame.midX, cy = plusFrame.midY
         path.move(to: NSPoint(x: cx - 4, y: cy))
