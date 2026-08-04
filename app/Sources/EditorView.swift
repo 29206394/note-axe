@@ -15,6 +15,47 @@ final class EditorView: NSObject {
         view = ScintillaView(frame: frame)
         super.init()
         setupDefaults()
+        applyTheme(ThemeManager.shared.current)
+        // 主题切换广播 → 自动换肤
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(themeChanged),
+            name: ThemeManager.themeChangedNotification, object: nil
+        )
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    @objc private func themeChanged() {
+        applyTheme(ThemeManager.shared.current)
+    }
+
+    // MARK: - 主题
+
+    /// 应用主题：背景/前景/行号/当前行/选区/光标（BGR 格式）
+    func applyTheme(_ theme: NppTheme) {
+        let bg = ThemeManager.scintillaColor(theme.editorBG)
+        let fg = ThemeManager.scintillaColor(theme.editorFG)
+        let lineNumFG = ThemeManager.scintillaColor(theme.lineNumberFG)
+        let lineNumBG = ThemeManager.scintillaColor(theme.lineNumberBG)
+
+        // 默认样式（STYLE_DEFAULT=32）：前景+背景
+        _ = view.message(UInt32(SCI.STYLESETFORE), wParam: 32, lParam: fg)
+        _ = view.message(UInt32(SCI.STYLESETBACK), wParam: 32, lParam: bg)
+        _ = view.message(UInt32(SCI.STYLECLEARALL), wParam: 0, lParam: 0)
+        // 行号边距样式（STYLE_LINENUMBER=33）
+        _ = view.message(UInt32(SCI.STYLESETFORE), wParam: 33, lParam: lineNumFG)
+        _ = view.message(UInt32(SCI.STYLESETBACK), wParam: 33, lParam: lineNumBG)
+        // 当前行高亮
+        _ = view.message(UInt32(SCI.SETCARETLINEVISIBLE), wParam: 1, lParam: 0)
+        _ = view.message(UInt32(SCI.SETCARETLINEBACK), wParam: UInt(ThemeManager.scintillaColor(theme.caretLineBG)), lParam: 0)
+        // 选区
+        _ = view.message(UInt32(SCI.SETSELFORE), wParam: 1, lParam: ThemeManager.scintillaColor(theme.selectionFG))
+        _ = view.message(UInt32(SCI.SETSELBACK), wParam: 1, lParam: ThemeManager.scintillaColor(theme.selectionBG))
+        // 光标
+        _ = view.message(UInt32(SCI.SETCARETFORE), wParam: UInt(ThemeManager.scintillaColor(theme.caretFG)), lParam: 0)
+        colourise()
     }
 
     // MARK: - 初始化

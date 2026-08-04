@@ -51,12 +51,22 @@ final class MainWindowController: NSWindowController {
         self.init(window: window)
         setupUI()
         setupMenu()
+        // 状态栏跟随主题
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(themeChanged),
+            name: ThemeManager.themeChangedNotification, object: nil
+        )
         // 注册插件
         PluginManager.shared.register(lineCounter)
         PluginManager.shared.register(fileInfo)
         if !restoreSession() {
             newTab()
         }
+    }
+
+    @objc private func themeChanged() {
+        statusBarLeft.textColor = ThemeManager.shared.current.statusText
+        statusBarRight.textColor = ThemeManager.shared.current.statusText
     }
 
     // MARK: - 会话恢复
@@ -158,10 +168,11 @@ final class MainWindowController: NSWindowController {
         outerSplitView.addArrangedSubview(splitView)
 
         // 状态栏（分段：左=光标/选区，右=文档信息）
+        let statusColor = ThemeManager.shared.current.statusText
         statusBarLeft.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-        statusBarLeft.textColor = .secondaryLabelColor
+        statusBarLeft.textColor = statusColor
         statusBarRight.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-        statusBarRight.textColor = .secondaryLabelColor
+        statusBarRight.textColor = statusColor
         statusBar.orientation = .horizontal
         statusBar.spacing = 16
         statusBar.alignment = .centerY
@@ -527,13 +538,15 @@ final class MainWindowController: NSWindowController {
         menuItem(editMenu, "停止录制宏", #selector(menuStopMacro(_:)), "")
         menuItem(editMenu, "回放宏", #selector(menuPlaybackMacro(_:)), "")
 
-        // 视图菜单（分屏）
+        // 视图菜单（分屏 + 主题）
         let viewItem = NSMenuItem()
         mainMenu.addItem(viewItem)
         let viewMenu = NSMenu(title: "视图")
         viewItem.submenu = viewMenu
         menuItem(viewMenu, "垂直分屏", #selector(menuSplitVertical(_:)), "")
         menuItem(viewMenu, "取消分屏", #selector(menuUnsplit(_:)), "")
+        viewMenu.addItem(.separator())
+        menuItem(viewMenu, "切换主题（亮色/暗色）", #selector(menuToggleTheme(_:)), "")
 
         // 插件菜单
         let pluginItem = NSMenuItem()
@@ -581,6 +594,13 @@ final class MainWindowController: NSWindowController {
     @objc func menuSelectAll(_ sender: Any?) { currentTab?.editor.selectAll() }
     @objc func menuFind(_ sender: Any?) { showFindBar() }
     @objc func menuFindNext(_ sender: Any?) { findNext() }
+
+    // MARK: - 主题动作
+
+    @objc func menuToggleTheme(_ sender: Any?) {
+        ThemeManager.shared.toggle()
+        refreshStatusBar()
+    }
 
     // MARK: - 插件动作
 
