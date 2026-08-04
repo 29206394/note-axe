@@ -18,7 +18,9 @@ final class MainWindowController: NSWindowController {
     private let lineCounter = LineCounterPlugin()
     private let fileInfo = FileInfoPlugin()
 
-    private let statusBar = NSTextField(labelWithString: "")
+    private let statusBarLeft = NSTextField(labelWithString: "")   // 行/列/选中
+    private let statusBarRight = NSTextField(labelWithString: "")  // 大小/换行/编码/语言
+    private let statusBar = NSStackView()
     private let searchBar = NSSearchField()
     private let replaceBar = NSSearchField()
     private let replaceButton = NSButton()
@@ -68,17 +70,17 @@ final class MainWindowController: NSWindowController {
         for files in panes {
             let pane = makePane()
             if files.isEmpty {
-                pane.ensurePlaceholderTab(titleOverride: nextUntitledName(), onStatusChange: statusChangeHandler())
+                pane.ensurePlaceholderTab(titleOverride: nextUntitledName(), onStatusChange: statusChangeHandler(), onCaretMove: caretMoveHandler())
             } else {
                 for path in files {
                     let url = URL(fileURLWithPath: path)
                     // 文件已删除则跳过
                     guard FileManager.default.fileExists(atPath: path) else { continue }
-                    pane.addTab(url: url, titleOverride: nil, onStatusChange: statusChangeHandler())
+                    pane.addTab(url: url, titleOverride: nil, onStatusChange: statusChangeHandler(), onCaretMove: caretMoveHandler())
                 }
                 // pane 内文件全部失效则补空标签
                 if pane.currentTab == nil {
-                    pane.ensurePlaceholderTab(titleOverride: nextUntitledName(), onStatusChange: statusChangeHandler())
+                    pane.ensurePlaceholderTab(titleOverride: nextUntitledName(), onStatusChange: statusChangeHandler(), onCaretMove: caretMoveHandler())
                 }
             }
             splitView.adjustSubviews()
@@ -155,9 +157,22 @@ final class MainWindowController: NSWindowController {
         outerSplitView.addArrangedSubview(fileTreeView)
         outerSplitView.addArrangedSubview(splitView)
 
-        // 状态栏
-        statusBar.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-        statusBar.textColor = .secondaryLabelColor
+        // 状态栏（分段：左=光标/选区，右=文档信息）
+        statusBarLeft.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        statusBarLeft.textColor = .secondaryLabelColor
+        statusBarRight.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        statusBarRight.textColor = .secondaryLabelColor
+        statusBar.orientation = .horizontal
+        statusBar.spacing = 16
+        statusBar.alignment = .centerY
+        statusBar.addArrangedSubview(statusBarLeft)
+        // 弹性占位：把右段推到最右
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        statusBar.addArrangedSubview(spacer)
+        statusBar.addArrangedSubview(statusBarRight)
+        statusBarLeft.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        statusBarRight.setContentHuggingPriority(.required, for: .horizontal)
 
         // 布局：搜索条 → 外层分屏（文件树|编辑区） → 状态栏
         let vStack = NSStackView(views: [searchBox, outerSplitView, statusBar])
@@ -231,7 +246,7 @@ final class MainWindowController: NSWindowController {
         if panes.count > 1 {
             removePane(pane)
         } else {
-            pane.ensurePlaceholderTab(titleOverride: nextUntitledName(), onStatusChange: { [weak self] _ in self?.updateStatus() })
+            pane.ensurePlaceholderTab(titleOverride: nextUntitledName(), onStatusChange: { [weak self] _ in self?.updateStatus() }, onCaretMove: caretMoveHandler())
         }
         updateStatus()
     }
@@ -253,12 +268,17 @@ final class MainWindowController: NSWindowController {
         { [weak self] _ in self?.updateStatus() }
     }
 
+    /// 光标移动回调（供 pane 绑定，仅刷新状态栏不持久化）
+    private func caretMoveHandler() -> (() -> Void)? {
+        { [weak self] in self?.refreshStatusBar() }
+    }
+
     // MARK: - 标签管理
 
     @discardableResult
     func newTab(url: URL? = nil) -> EditorTabViewController {
         let pane = activePane ?? panes.first ?? makePane()
-        let vc = pane.addTab(url: url, titleOverride: nextUntitledName(), onStatusChange: statusChangeHandler())
+        let vc = pane.addTab(url: url, titleOverride: nextUntitledName(), onStatusChange: statusChangeHandler(), onCaretMove: caretMoveHandler())
         updateStatus()
         return vc
     }
@@ -273,7 +293,7 @@ final class MainWindowController: NSWindowController {
 
     @objc func menuSplitVertical(_ sender: Any?) {
         let pane = makePane()
-        pane.ensurePlaceholderTab(titleOverride: nextUntitledName(), onStatusChange: statusChangeHandler())
+        pane.ensurePlaceholderTab(titleOverride: nextUntitledName(), onStatusChange: statusChangeHandler(), onCaretMove: caretMoveHandler())
         splitView.adjustSubviews()
         updateStatus()
     }
@@ -388,25 +408,46 @@ final class MainWindowController: NSWindowController {
 
     // MARK: - 状态栏
 
+    /// 完整状态刷新：会话持久化 + 状态栏 + 标题 + 插件上下文
+    /// （标签/分屏/文档内容变更时调用；光标移动只走 refreshStatusBar，避免频繁写盘）
     func updateStatus() {
-        // 会话持久化（所有标签/分屏变更点都会走到这里）
         persistSession()
+        refreshStatusBar()
         guard let tab = currentTab else {
-            statusBar.stringValue = ""
+            window?.title = "NppX"
             return
         }
-        let line = tab.editor.currentLine + 1
-        let col = tab.editor.currentColumn + 1
-        let len = tab.editor.length
-        let lang = tab.document.lexerName ?? "plain text"
-        let enc = tab.document.encoding.displayName
-        let mod = tab.editor.isModified ? "●" : ""
-        statusBar.stringValue = "行 \(line) : 列 \(col)    长度 \(len)    \(enc)    语言: \(lang) \(mod)"
         window?.title = tab.document.displayTitle + (tab.editor.isModified ? " ●" : "") + " — NppX"
         // 更新插件上下文（当前编辑器 + 消息通道）
         PluginManager.shared.updateContexts(currentEditor: tab.editor, sender: { [weak self] msg, wp, lp in
             self?.handlePluginMessage(msg, wParam: wp, lParam: lp) ?? 0
         })
+    }
+
+    /// 仅刷新状态栏文本（SCN_UPDATEUI：光标/选区移动，不触发会话持久化）
+    func refreshStatusBar() {
+        guard let tab = currentTab else {
+            statusBarLeft.stringValue = ""
+            statusBarRight.stringValue = ""
+            return
+        }
+        let line = tab.editor.currentLine + 1
+        let col = tab.editor.currentColumn + 1
+        let sel = tab.editor.selectionLength
+        let len = tab.editor.length
+        let lang = tab.document.lexerName ?? "plain text"
+        let enc = tab.document.encoding.displayName
+        let eol = tab.editor.eolModeName
+        let mod = tab.editor.isModified ? "●" : ""
+        // 磁盘文件大小（未保存文档显示 —）
+        var sizeDesc = "—"
+        if let u = tab.document.url,
+           let attrs = try? FileManager.default.attributesOfItem(atPath: u.path),
+           let size = attrs[.size] as? NSNumber {
+            sizeDesc = ByteCountFormatter.string(fromByteCount: size.int64Value, countStyle: .file)
+        }
+        statusBarLeft.stringValue = "行 \(line) : 列 \(col)    选中 \(sel) 字符"
+        statusBarRight.stringValue = "长度 \(len)    \(sizeDesc)    \(eol)    \(enc)    语言: \(lang) \(mod)"
     }
 
     /// 主程序响应插件的 NPPM_ 风格消息

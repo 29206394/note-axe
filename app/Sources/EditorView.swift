@@ -166,6 +166,25 @@ final class EditorView: NSObject {
         Int(view.message(UInt32(SCI.GETLINECOUNT), wParam: 0, lParam: 0))
     }
 
+    /// 选中文本的字符数（无选区时为 0）
+    var selectionLength: Int {
+        let start = Int(view.message(UInt32(SCI.GETSELECTIONSTART), wParam: 0, lParam: 0))
+        let end = Int(view.message(UInt32(SCI.GETSELECTIONEND), wParam: 0, lParam: 0))
+        guard end > start else { return 0 }
+        return selectedText.count
+    }
+
+    /// 换行格式名称（CRLF / CR / LF）
+    var eolModeName: String {
+        let mode = Int(view.message(UInt32(SCI.GETEOLMODE), wParam: 0, lParam: 0))
+        switch mode {
+        case 0: return "CRLF" // SC_EOL_CRLF
+        case 1: return "CR"   // SC_EOL_CR
+        case 2: return "LF"   // SC_EOL_LF
+        default: return "LF"
+        }
+    }
+
     // MARK: - 编辑操作
 
     func undo() { _ = view.message(UInt32(SCI.UNDO), wParam: 0, lParam: 0) }

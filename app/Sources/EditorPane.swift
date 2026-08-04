@@ -69,7 +69,7 @@ final class EditorPane: NSView {
     // MARK: - 标签管理
 
     @discardableResult
-    func addTab(url: URL?, titleOverride: String? = nil, onStatusChange: @escaping (String) -> Void) -> EditorTabViewController {
+    func addTab(url: URL?, titleOverride: String? = nil, onStatusChange: @escaping (String) -> Void, onCaretMove: (() -> Void)? = nil) -> EditorTabViewController {
         let doc = NppDocument(url: url)
         doc.displayTitleOverride = titleOverride
         let vc = EditorTabViewController(document: doc)
@@ -77,6 +77,7 @@ final class EditorPane: NSView {
             onStatusChange("")
             self?.refreshTabBar()
         }
+        vc.onCaretMove = onCaretMove
         tabs.append(vc)
         activeIndex = tabs.count - 1
         attachActiveView()
@@ -156,9 +157,9 @@ final class EditorPane: NSView {
     }
 
     /// 保持至少一个空标签
-    func ensurePlaceholderTab(titleOverride: String, onStatusChange: @escaping (String) -> Void) {
+    func ensurePlaceholderTab(titleOverride: String, onStatusChange: @escaping (String) -> Void, onCaretMove: (() -> Void)? = nil) {
         if tabs.isEmpty {
-            addTab(url: nil, titleOverride: titleOverride, onStatusChange: onStatusChange)
+            addTab(url: nil, titleOverride: titleOverride, onStatusChange: onStatusChange, onCaretMove: onCaretMove)
         }
     }
 

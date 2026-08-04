@@ -12,6 +12,8 @@ final class EditorTabViewController: NSViewController {
 
     // 状态栏更新回调（窗口层监听）
     var onStatusChange: ((String) -> Void)?
+    // 光标/选区变化回调（SCN_UPDATEUI，实时刷新状态栏行/列/选中数）
+    var onCaretMove: (() -> Void)?
 
     init(document: NppDocument) {
         self.document = document
@@ -134,6 +136,10 @@ extension EditorTabViewController: ScintillaNotificationProtocol {
         // 文档被修改 → 刷新标题/状态栏
         if n.nmhdr.code == Int32(SCN_MODIFIED) {
             onStatusChange?(document.displayTitle + (editor.isModified ? " ●" : ""))
+        }
+        // 光标/选区移动 → 实时刷新状态栏（行/列/选中数）
+        if n.nmhdr.code == Int32(SCN_UPDATEUI) {
+            onCaretMove?()
         }
         // 宏录制通知：转发到 MacroManager
         if n.nmhdr.code == Int32(SCN_MACRORECORD) {
