@@ -88,6 +88,11 @@ final class NppDocument {
 
     // MARK: - 文件 IO（编码感知）
 
+    /// 切换文档编码（仅改内存标记，保存时生效）
+    func setEncoding(_ newEncoding: FileEncoding) {
+        encoding = newEncoding
+    }
+
     /// 读取文件内容（按检测到的编码解码）
     func readContents() -> String {
         guard let u = url else { return "" }

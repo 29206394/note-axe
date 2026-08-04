@@ -61,6 +61,11 @@ final class EditorView: NSObject {
         _ = view.message(UInt32(SCI.SETSELBACK), wParam: 1, lParam: ThemeManager.scintillaColor(theme.selectionBG))
         // 光标
         _ = view.message(UInt32(SCI.SETCARETFORE), wParam: UInt(ThemeManager.scintillaColor(theme.caretFG)), lParam: 0)
+        // 括号匹配样式（STYLE_BRACELIGHT=34 / STYLE_BRACEBAD=35）
+        _ = view.message(UInt32(SCI.STYLESETFORE), wParam: 34, lParam: ThemeManager.scintillaColor(theme.braceMatchFG))
+        _ = view.message(UInt32(SCI.STYLESETBACK), wParam: 34, lParam: ThemeManager.scintillaColor(theme.braceMatchBG))
+        _ = view.message(UInt32(SCI.STYLESETFORE), wParam: 35, lParam: ThemeManager.scintillaColor(theme.braceMatchFG))
+        _ = view.message(UInt32(SCI.STYLESETBACK), wParam: 35, lParam: ThemeManager.scintillaColor(theme.braceMatchBG))
         // 折叠 marker 颜色（30=+ 31=- 及辅助线）
         let markerFG = ThemeManager.scintillaColor(theme.tabInactiveFG)
         let markerBG = ThemeManager.scintillaColor(theme.editorBG)
@@ -278,6 +283,23 @@ final class EditorView: NSObject {
         Int(view.message(UInt32(SCI.GETLINECOUNT), wParam: 0, lParam: 0))
     }
 
+    // MARK: - 括号匹配
+
+    /// 更新括号匹配高亮（光标移动时调用）
+    /// 检查光标前后字符是否为括号，命中则高亮配对括号；无则清除
+    func updateBraceMatch() {
+        let pos = Int(view.message(UInt32(SCI.GETCURRENTPOS), wParam: 0, lParam: 0))
+        let clearPos = UInt(bitPattern: -1)
+        for check in [pos - 1, pos] where check >= 0 {
+            let match = Int(view.message(UInt32(SCI.BRACEMATCH), wParam: UInt(check), lParam: 0))
+            if match >= 0 {
+                _ = view.message(UInt32(SCI.BRACEHIGHLIGHT), wParam: UInt(check), lParam: match)
+                return
+            }
+        }
+        _ = view.message(UInt32(SCI.BRACEHIGHLIGHT), wParam: clearPos, lParam: -1)
+    }
+
     /// 选中文本的字符数（无选区时为 0）
     var selectionLength: Int {
         let start = Int(view.message(UInt32(SCI.GETSELECTIONSTART), wParam: 0, lParam: 0))
@@ -348,6 +370,61 @@ final class EditorView: NSObject {
     func goToLine(_ line: Int) {
         let docLine = max(0, min(line, lineCount - 1))
         _ = view.message(UInt32(SCI.GOTOLINE), wParam: UInt(docLine), lParam: 0)
+    }
+
+    // MARK: - 行操作
+
+    /// 删除当前行（有选区则删选区）
+    func deleteLine() {
+        _ = view.message(UInt32(SCI.LINEDELETE), wParam: 0, lParam: 0)
+    }
+
+    /// 复制当前行（有选区则复制选区）
+    func duplicateLine() {
+        _ = view.message(UInt32(SCI.LINEDUPLICATE), wParam: 0, lParam: 0)
+    }
+
+    /// 上移/下移当前行（direction: -1 上 / 1 下）
+    /// 注：Scintilla LINETRANSPOSE 交换当前行与上一行
+    func moveLine(_ direction: Int) {
+        let line = currentLine
+        let target = line + direction
+        guard target >= 0, target < lineCount else { return }
+        if direction > 0 {
+            // 下移：光标移到下一行，交换它与上一行（即原当前行）
+            goToLine(target)
+            _ = view.message(UInt32(SCI.LINETRANSPOSE), wParam: 0, lParam: 0)
+            goToLine(line) // 光标跟随原行（现在位于 target）
+        } else {
+            // 上移：直接与上一行交换
+            _ = view.message(UInt32(SCI.LINETRANSPOSE), wParam: 0, lParam: 0)
+            goToLine(target)
+        }
+    }
+
+    // MARK: - 大小写
+
+    /// 转大写（有选区转选区；无选区转当前字符）
+    func uppercase() {
+        _ = view.message(UInt32(SCI.UPPERCASE), wParam: 0, lParam: 0)
+    }
+
+    /// 转小写
+    func lowercase() {
+        _ = view.message(UInt32(SCI.LOWERCASE), wParam: 0, lParam: 0)
+    }
+
+    // MARK: - 行结束符
+
+    /// 当前换行模式名（复用状态栏逻辑）
+    var eolMode: Int {
+        Int(view.message(UInt32(SCI.GETEOLMODE), wParam: 0, lParam: 0))
+    }
+
+    /// 转换行结束符（0=CRLF 1=CR 2=LF）
+    func convertEOL(to mode: Int) {
+        _ = view.message(UInt32(SCI.SETEOLMODE), wParam: UInt(mode), lParam: 0)
+        _ = view.message(UInt32(SCI.CONVERTEOLS), wParam: UInt(mode), lParam: 0)
     }
 
     /// 标记已保存（清除 dirty 标志）

@@ -536,6 +536,42 @@ final class MainWindowController: NSWindowController {
         menuItem(editMenu, "粘贴", #selector(menuPaste(_:)), "v")
         menuItem(editMenu, "全选", #selector(menuSelectAll(_:)), "a")
         editMenu.addItem(.separator())
+        menuItem(editMenu, "删除行", #selector(menuDeleteLine(_:)), "")
+        menuItem(editMenu, "复制行", #selector(menuDuplicateLine(_:)), "")
+        menuItem(editMenu, "上移行", #selector(menuMoveLineUp(_:)), "")
+        menuItem(editMenu, "下移行", #selector(menuMoveLineDown(_:)), "")
+        editMenu.addItem(.separator())
+        menuItem(editMenu, "转大写", #selector(menuUppercase(_:)), "")
+        menuItem(editMenu, "转小写", #selector(menuLowercase(_:)), "")
+        editMenu.addItem(.separator())
+        // 编码子菜单
+        let encItem = NSMenuItem(title: "编码转换", action: nil, keyEquivalent: "")
+        let encMenu = NSMenu(title: "编码转换")
+        encItem.submenu = encMenu
+        let encodings: [(String, NppDocument.FileEncoding)] = [
+            ("UTF-8", .utf8), ("UTF-8 with BOM", .utf8BOM),
+            ("UTF-16 LE", .utf16LE), ("UTF-16 BE", .utf16BE),
+        ]
+        for (title, enc) in encodings {
+            let item = NSMenuItem(title: title, action: #selector(menuSetEncoding(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = enc
+            encMenu.addItem(item)
+        }
+        editMenu.addItem(encItem)
+        // 行结束符子菜单
+        let eolItem = NSMenuItem(title: "行结束符", action: nil, keyEquivalent: "")
+        let eolMenu = NSMenu(title: "行结束符")
+        eolItem.submenu = eolMenu
+        let eols: [(String, Int)] = [("Windows (CRLF)", 0), ("Unix (LF)", 2), ("旧 Mac (CR)", 1)]
+        for (title, mode) in eols {
+            let item = NSMenuItem(title: title, action: #selector(menuConvertEOL(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = mode
+            eolMenu.addItem(item)
+        }
+        editMenu.addItem(eolItem)
+        editMenu.addItem(.separator())
         menuItem(editMenu, "查找", #selector(menuFind(_:)), "f")
         menuItem(editMenu, "查找下一个", #selector(menuFindNext(_:)), "g")
         editMenu.addItem(.separator())
@@ -599,6 +635,43 @@ final class MainWindowController: NSWindowController {
     @objc func menuSelectAll(_ sender: Any?) { currentTab?.editor.selectAll() }
     @objc func menuFind(_ sender: Any?) { showFindBar() }
     @objc func menuFindNext(_ sender: Any?) { findNext() }
+
+    // MARK: - 行操作 / 大小写 / 编码 / EOL 动作
+
+    @objc func menuDeleteLine(_ sender: Any?) {
+        currentTab?.editor.deleteLine()
+        updateStatus()
+    }
+    @objc func menuDuplicateLine(_ sender: Any?) {
+        currentTab?.editor.duplicateLine()
+        updateStatus()
+    }
+    @objc func menuMoveLineUp(_ sender: Any?) {
+        currentTab?.editor.moveLine(-1)
+        updateStatus()
+    }
+    @objc func menuMoveLineDown(_ sender: Any?) {
+        currentTab?.editor.moveLine(1)
+        updateStatus()
+    }
+    @objc func menuUppercase(_ sender: Any?) {
+        currentTab?.editor.uppercase()
+        updateStatus()
+    }
+    @objc func menuLowercase(_ sender: Any?) {
+        currentTab?.editor.lowercase()
+        updateStatus()
+    }
+    @objc func menuSetEncoding(_ sender: NSMenuItem) {
+        guard let tab = currentTab, let enc = sender.representedObject as? NppDocument.FileEncoding else { return }
+        tab.document.setEncoding(enc)
+        updateStatus()
+    }
+    @objc func menuConvertEOL(_ sender: NSMenuItem) {
+        guard let tab = currentTab, let mode = sender.representedObject as? Int else { return }
+        tab.editor.convertEOL(to: mode)
+        updateStatus()
+    }
 
     // MARK: - 主题动作
 
