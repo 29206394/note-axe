@@ -20,7 +20,9 @@ NppX.app
 open build/Release/NppX.app
 ```
 
-## P0 已实现功能
+## 已实现功能
+
+### P0 — MVP
 
 - 打开/保存/另存为（UTF-8 + BOM 检测）
 - 多标签编辑（NSTabView）
@@ -30,11 +32,45 @@ open build/Release/NppX.app
 - 修改状态跟踪（● 标记，SCN_MODIFIED 通知）
 - 撤销/重做/剪切/复制/粘贴/全选/转到行
 
+### P1 — 编辑体验
+
+- 查找/替换核心 bug 修复 + 替换框 UI
+- 编码感知的文档读写（BOM + 系统 API 检测）
+- 外部修改检测（FileWatcher 自动感知文件变更）
+- 多视图分屏（垂直分屏 / 取消分屏）
+- lexer 双重释放崩溃修复
+
+### P2 — 工作区
+
+- 会话恢复（SessionStore：重启后还原打开的标签页）
+- 文件树侧栏（FileTreeViewController）
+- 宏录制/回放（MacroManager）
+- 插件协议（NppXPluginProtocol + 内置示例插件 SamplePlugins）
+
+### P3 — 界面自绘
+
+- 自绘标签栏（方案A：TabBarView，支持选中/关闭/新建/拖拽排序）
+
 ## 关键机制
 
 - **SCI 消息**：826 个常量由 `gen_scintilla_constants.py` 从 Scintilla.h 自动生成（单一真源，禁止手抄）
 - **Lexer 挂载**：`NppLexerBridge` 创建 ILexer5 实例 → SCI_SETILEXER 注入 Scintilla
 - **语言映射**：`LanguageManager` 扩展名 → Lexilla 注册名（注意 Java/C#/Go/Swift 复用 cpp lexer）
+
+## 测试
+
+仓库根目录的离屏测试（无 UI，直接编译运行）：
+
+```bash
+clang++ -o /tmp/smoke_test smoke_test.cpp && /tmp/smoke_test          # C++ 内核冒烟
+python3 smoke_test.py                                                  # Python 冒烟
+swiftc -o /tmp/tabbar_test tabbar_test.swift app/Sources/TabBarView.swift && /tmp/tabbar_test  # 标签栏
+```
+
+- `smoke_test.cpp` / `smoke_test.py`：内核冒烟
+- `search_test.mm`：查找替换
+- `macro_test.mm`：宏录制/回放
+- `tabbar_test.swift`：自绘标签栏交互
 
 ## 许可证
 
@@ -45,5 +81,5 @@ open build/Release/NppX.app
 ## 已知限制
 
 - 不含 Notepad++ 的 Windows 专用功能（用户自定义语言 LexUser 已排除编译）
-- 无插件系统（P2 规划）
+- 插件协议已就位，但尚无第三方插件生态（仅内置示例）
 - 部署目标 macOS 14+（内核按系统 SDK 编译）
