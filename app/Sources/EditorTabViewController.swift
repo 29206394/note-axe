@@ -142,8 +142,9 @@ extension EditorTabViewController: ScintillaNotificationProtocol {
         if n.nmhdr.code == Int32(SCN_MODIFIED) {
             onStatusChange?(document.displayTitle + (editor.isModified ? " ●" : ""))
         }
-        // 光标/选区移动 → 实时刷新状态栏（行/列/选中数）
+        // 光标/选区移动 → 实时刷新状态栏（行/列/选中数）+ 括号匹配
         if n.nmhdr.code == Int32(SCN_UPDATEUI) {
+            editor.updateBraceMatch()
             onCaretMove?()
         }
         // 折叠边距点击 → 切换折叠（margin 1）

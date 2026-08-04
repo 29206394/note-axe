@@ -27,6 +27,10 @@ struct NppTheme {
     let tabInactiveFG: NSColor
     let tabSeparator: NSColor
 
+    // 括号匹配高亮
+    let braceMatchFG: NSColor
+    let braceMatchBG: NSColor
+
     // 状态栏
     let statusText: NSColor
 }
@@ -49,6 +53,8 @@ enum NppThemePreset {
         tabActiveFG: NSColor(calibratedWhite: 0.0, alpha: 1.0),
         tabInactiveFG: NSColor(calibratedWhite: 0.4, alpha: 1.0),
         tabSeparator: NSColor(calibratedWhite: 0.82, alpha: 1.0),
+        braceMatchFG: NSColor(calibratedWhite: 0.0, alpha: 1.0),
+        braceMatchBG: NSColor(srgbRed: 1.0, green: 0.85, blue: 0.35, alpha: 1.0),
         statusText: NSColor(calibratedWhite: 0.33, alpha: 1.0)
     )
 
@@ -69,6 +75,8 @@ enum NppThemePreset {
         tabActiveFG: NSColor(srgbRed: 1.0, green: 1.0, blue: 1.0, alpha: 1.0),
         tabInactiveFG: NSColor(srgbRed: 0.616, green: 0.616, blue: 0.616, alpha: 1.0),
         tabSeparator: NSColor(srgbRed: 0.22, green: 0.22, blue: 0.22, alpha: 1.0),
+        braceMatchFG: NSColor(srgbRed: 0.1, green: 0.1, blue: 0.1, alpha: 1.0),
+        braceMatchBG: NSColor(srgbRed: 0.35, green: 0.55, blue: 0.8, alpha: 1.0),
         statusText: NSColor(srgbRed: 0.68, green: 0.68, blue: 0.68, alpha: 1.0)
     )
 }
