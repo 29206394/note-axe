@@ -50,6 +50,56 @@ final class MainWindowController: NSWindowController {
     }
 
     private var untitledCount = 0
+    private var recentMenu: NSMenu?
+
+    // MARK: - 最近文件
+
+    private let recentFilesKey = "nppx.recentFiles"
+    private let maxRecentFiles = 10
+
+    private var recentFiles: [String] {
+        get { UserDefaults.standard.stringArray(forKey: recentFilesKey) ?? [] }
+        set { UserDefaults.standard.set(Array(newValue.prefix(maxRecentFiles)), forKey: recentFilesKey) }
+    }
+
+    /// 记录打开过的文件（打开/新建标签时调用）
+    private func recordRecentFile(_ url: URL) {
+        var files = recentFiles.filter { $0 != url.path }
+        files.insert(url.path, at: 0)
+        recentFiles = files
+    }
+
+    /// 打开最近文件（不存在则从列表移除）
+    @objc func openRecentFile(_ sender: NSMenuItem) {
+        guard let path = sender.representedObject as? String else { return }
+        if FileManager.default.fileExists(atPath: path) {
+            newTab(url: URL(fileURLWithPath: path))
+        } else {
+            recentFiles.removeAll { $0 == path }
+            NSSound.beep()
+        }
+    }
+
+    /// 刷新「打开最近」子菜单内容（每次显示/状态更新时调用）
+    func refreshRecentMenu() {
+        guard let menu = recentMenu else { return }
+        menu.removeAllItems()
+        let files = recentFiles
+        if files.isEmpty {
+            let empty = NSMenuItem(title: "（无最近文件）", action: nil, keyEquivalent: "")
+            empty.isEnabled = false
+            menu.addItem(empty)
+            return
+        }
+        for path in files {
+            let name = URL(fileURLWithPath: path).lastPathComponent
+            let item = NSMenuItem(title: name, action: #selector(openRecentFile(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = path
+            item.toolTip = path
+            menu.addItem(item)
+        }
+    }
 
     // MARK: - 初始化
 
@@ -318,6 +368,7 @@ final class MainWindowController: NSWindowController {
 
     @discardableResult
     func newTab(url: URL? = nil) -> EditorTabViewController {
+        if let u = url { recordRecentFile(u) }
         let pane = activePane ?? panes.first ?? makePane()
         let vc = pane.addTab(url: url, titleOverride: nextUntitledName(), onStatusChange: statusChangeHandler(), onCaretMove: caretMoveHandler(), onZoomChange: zoomChangeHandler())
         updateStatus()
@@ -327,6 +378,26 @@ final class MainWindowController: NSWindowController {
     func closeTab() {
         guard let pane = activePane else { return }
         _ = pane.closeCurrentTab()
+        updateStatus()
+    }
+
+    /// 关闭全部标签（跨所有 pane）
+    func closeAllTabs() {
+        for pane in panes {
+            while pane.currentTab != nil {
+                if !pane.closeCurrentTab() { return } // 用户取消
+            }
+        }
+        updateStatus()
+    }
+
+    /// 保存全部标签（无路径的未命名文档跳过）
+    func saveAllTabs() {
+        for pane in panes {
+            for vc in pane.allTabViewControllers() where vc.document.hasFile {
+                try? vc.save()
+            }
+        }
         updateStatus()
     }
 
@@ -357,6 +428,7 @@ final class MainWindowController: NSWindowController {
         panel.canChooseDirectories = false
         panel.beginSheetModal(for: window!) { [weak self] resp in
             guard resp == .OK, let url = panel.url else { return }
+            self?.recordRecentFile(url)
             self?.newTab(url: url)
         }
     }
@@ -469,6 +541,7 @@ final class MainWindowController: NSWindowController {
     func updateStatus() {
         persistSession()
         refreshStatusBar()
+        refreshRecentMenu()
         guard let tab = currentTab else {
             window?.title = "NppX"
             return
@@ -557,11 +630,18 @@ final class MainWindowController: NSWindowController {
         menuItem(fileMenu, "新建", #selector(menuNewTab(_:)), "n")
         menuItem(fileMenu, "打开…", #selector(menuOpen(_:)), "o")
         menuItem(fileMenu, "打开文件夹…", #selector(menuOpenFolder(_:)), "O")
+        // 最近文件子菜单（动态刷新）
+        let recentItem = NSMenuItem(title: "打开最近", action: nil, keyEquivalent: "")
+        recentMenu = NSMenu(title: "打开最近")
+        recentItem.submenu = recentMenu
+        fileMenu.addItem(recentItem)
         fileMenu.addItem(.separator())
         menuItem(fileMenu, "保存", #selector(menuSave(_:)), "s")
         menuItem(fileMenu, "另存为…", #selector(menuSaveAs(_:)), "S")
+        menuItem(fileMenu, "保存全部", #selector(menuSaveAll(_:)), "")
         fileMenu.addItem(.separator())
         menuItem(fileMenu, "关闭标签", #selector(menuCloseTab(_:)), "w")
+        menuItem(fileMenu, "关闭全部", #selector(menuCloseAll(_:)), "W")
 
         // 编辑菜单
         let editItem = NSMenuItem()
@@ -682,6 +762,8 @@ final class MainWindowController: NSWindowController {
         try? saveAsCurrentDocument()
     }
     @objc func menuCloseTab(_ sender: Any?) { closeTab() }
+    @objc func menuCloseAll(_ sender: Any?) { closeAllTabs() }
+    @objc func menuSaveAll(_ sender: Any?) { saveAllTabs() }
     @objc func menuUndo(_ sender: Any?) { currentTab?.editor.undo(); updateStatus() }
     @objc func menuRedo(_ sender: Any?) { currentTab?.editor.redo(); updateStatus() }
     @objc func menuCut(_ sender: Any?) { currentTab?.editor.cut() }

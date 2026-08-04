@@ -171,6 +171,11 @@ final class EditorPane: NSView {
         tabs.map { $0.document }
     }
 
+    /// 所有标签控制器（用于保存全部）
+    func allTabViewControllers() -> [EditorTabViewController] {
+        tabs
+    }
+
     // MARK: - 视图挂载
 
     private func attachActiveView() {
