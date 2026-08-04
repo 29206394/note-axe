@@ -50,6 +50,11 @@ open build/Release/NppX.app
 ### P3 — 界面自绘
 
 - 自绘标签栏（方案A：TabBarView，支持选中/关闭/新建/拖拽排序）
+- 标签栏增强：溢出横向滚动（滚轮 + ◀▶ 箭头 + 滚动条指示）、新标签插入激活标签之后
+- 状态栏升级：分段布局（行/列/选中字符数 | 长度/文件大小/换行/编码/语言），光标移动实时刷新
+- 主题系统：亮色/暗色双主题（类 VS Code Dark+），编辑器/标签栏/状态栏一键换肤，持久化
+- 代码折叠：折叠边距 + marker + 点击切换（cpp/hypertext 等语言）
+- 缩放控制：Cmd+滚轮逐点缩放（50%–400%），状态栏显示百分比
 
 ## 关键机制
 
@@ -65,12 +70,14 @@ open build/Release/NppX.app
 clang++ -o /tmp/smoke_test smoke_test.cpp && /tmp/smoke_test          # C++ 内核冒烟
 python3 smoke_test.py                                                  # Python 冒烟
 swiftc -o /tmp/tabbar_test tabbar_test.swift app/Sources/TabBarView.swift && /tmp/tabbar_test  # 标签栏
+swiftc -o /tmp/tabbar_overflow_test tabbar_overflow_test.swift app/Sources/TabBarView.swift app/Sources/ThemeManager.swift && /tmp/tabbar_overflow_test  # 溢出滚动
 ```
 
 - `smoke_test.cpp` / `smoke_test.py`：内核冒烟
 - `search_test.mm`：查找替换
 - `macro_test.mm`：宏录制/回放
 - `tabbar_test.swift`：自绘标签栏交互
+- `tabbar_overflow_test.swift`：标签栏溢出滚动
 
 ## 许可证
 
