@@ -256,7 +256,14 @@ final class MainWindowController: NSWindowController {
         fileReplaceButton.action = #selector(fileReplaceAction(_:))
         fileReplaceButton.toolTip = "在当前文件夹中批量替换（需先在替换框输入）"
 
-        let searchRow = NSStackView(views: [searchBar, replaceBar, replaceButton, caseButton, wordButton, regexButton, markButton, fileSearchButton, fileReplaceButton])
+        // 关闭搜索栏按钮（×）
+        let closeSearchButton = NSButton(title: "✕", target: self, action: #selector(closeFindBarAction(_:)))
+        closeSearchButton.bezelStyle = .rounded
+        closeSearchButton.setButtonType(.momentaryPushIn)
+        closeSearchButton.toolTip = "关闭搜索栏（Esc）"
+        closeSearchButton.widthAnchor.constraint(equalToConstant: 28).isActive = true
+
+        let searchRow = NSStackView(views: [searchBar, replaceBar, replaceButton, caseButton, wordButton, regexButton, markButton, fileSearchButton, fileReplaceButton, closeSearchButton])
         searchRow.orientation = .horizontal
         searchRow.spacing = 8
         searchRow.translatesAutoresizingMaskIntoConstraints = false
@@ -622,6 +629,25 @@ final class MainWindowController: NSWindowController {
     func showFindBar() {
         searchBox.isHidden = false
         window?.makeFirstResponder(searchBar)
+    }
+
+    /// 关闭搜索栏（× 按钮 / Esc）
+    func closeFindBar() {
+        searchBox.isHidden = true
+        window?.makeFirstResponder(currentTab?.editor.view)
+    }
+
+    @objc private func closeFindBarAction(_ sender: Any?) {
+        closeFindBar()
+    }
+
+    /// Esc 关闭搜索栏（NSResponder 标准 cancelOperation 链）
+    override func cancelOperation(_ sender: Any?) {
+        if !searchBox.isHidden {
+            closeFindBar()
+        } else {
+            super.cancelOperation(sender)
+        }
     }
 
     @objc private func searchBarAction(_ sender: NSSearchField) {
