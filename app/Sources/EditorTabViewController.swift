@@ -153,6 +153,10 @@ extension EditorTabViewController: ScintillaNotificationProtocol {
                 editor.toggleFold(atLine: Int(n.line))
             }
         }
+        // 输入字符 → 触发自动完成（词长 ≥2 时）
+        if n.nmhdr.code == Int32(SCN_CHARADDED) {
+            editor.showAutocomplete()
+        }
         // 宏录制通知：转发到 MacroManager
         if n.nmhdr.code == Int32(SCN_MACRORECORD) {
             MacroManager.shared.record(

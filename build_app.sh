@@ -55,6 +55,7 @@ swiftc -O \
     app/Sources/FontManager.swift \
     app/Sources/InWindowMenuBar.swift \
     app/Sources/FontSettingsWindowController.swift \
+    app/Sources/AutoCompleteManager.swift \
     "$BUILD_DIR/app/NppLexerBridge.o" \
     "$BUILD_DIR/libScintilla.a" \
     "$BUILD_DIR/libLexilla.a" \
