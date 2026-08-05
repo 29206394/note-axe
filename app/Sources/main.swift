@@ -34,6 +34,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         // 处理打开文件事件（Finder 双击/拖入/打开方式）
         if let wc = mainWindow {
+            // 恢复最小化窗口（否则打开事件只新增 tab，窗口仍最小化）
+            if let win = wc.window, win.isMiniaturized {
+                win.deminiaturize(nil)
+            }
+            wc.showWindow(nil)
+            NSApp.activate(ignoringOtherApps: true)
             for url in urls {
                 wc.newTab(url: url)
             }
