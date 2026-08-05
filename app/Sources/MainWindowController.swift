@@ -714,7 +714,7 @@ final class MainWindowController: NSWindowController {
         guard let tab = currentTab, !searchBar.stringValue.isEmpty else { return }
         let needle = searchBar.stringValue
         let flags = currentSearchFlags
-        let selEnd = Int(tab.editor.view.message(UInt32(SCI.GETSELECTIONEND), wParam: 0, lParam: 0))
+        let selEnd = tab.editor.selectionEndByte
         if let range = tab.editor.findNext(needle, fromBytePos: selEnd, flags: flags) {
             updateStatus()
         } else {
@@ -731,9 +731,9 @@ final class MainWindowController: NSWindowController {
         guard let tab = currentTab, !searchBar.stringValue.isEmpty else { return }
         let needle = searchBar.stringValue
         let flags = currentSearchFlags
-        let selStart = Int(tab.editor.view.message(UInt32(SCI.GETSELECTIONSTART), wParam: 0, lParam: 0))
+        let selStart = tab.editor.selectionStartByte
         if let range = tab.editor.findPrevious(needle, fromBytePos: selStart, flags: flags) {
-            _ = tab.editor.view.message(UInt32(SCI.SCROLLCARET), wParam: 0, lParam: 0)
+            tab.editor.scrollToCaret()
             updateStatus()
         } else {
             // 从末尾往前找（wrap）
@@ -751,18 +751,12 @@ final class MainWindowController: NSWindowController {
         let needle = searchBar.stringValue
         let replacement = replaceBar.stringValue
         let flags = currentSearchFlags
-        let selStart = Int(tab.editor.view.message(UInt32(SCI.GETSELECTIONSTART), wParam: 0, lParam: 0))
-        let selEnd = Int(tab.editor.view.message(UInt32(SCI.GETSELECTIONEND), wParam: 0, lParam: 0))
+        let selStart = tab.editor.selectionStartByte
+        let selEnd = tab.editor.selectionEndByte
         let selectedLen = selEnd - selStart
         let needleLen = needle.utf8.count
         if selectedLen == needleLen {
-            _ = tab.editor.view.message(UInt32(SCI.SETTARGETSTART), wParam: UInt(selStart), lParam: 0)
-            _ = tab.editor.view.message(UInt32(SCI.SETTARGETEND), wParam: UInt(selEnd), lParam: 0)
-            let replBytes = Array(replacement.utf8)
-            replBytes.withUnsafeBufferPointer { buf in
-                let ptr = buf.baseAddress!
-                _ = tab.editor.view.message(UInt32(SCI.REPLACETARGET), wParam: UInt(replBytes.count), lParam: Int(bitPattern: ptr))
-            }
+            _ = tab.editor.replaceRange(NSRange(location: selStart, length: selectedLen), with: replacement)
         }
         findNext()
         updateStatus()
@@ -845,10 +839,10 @@ final class MainWindowController: NSWindowController {
         let tab = newTab(url: result.fileURL)
         tab.editor.goToLine(result.line - 1)
         // 选中匹配（行内字节范围 → 用行偏移计算绝对位置）
-        let lineStart = Int(tab.editor.view.message(UInt32(SCI.POSITIONFROMLINE), wParam: UInt(result.line - 1), lParam: 0))
+        let lineStart = tab.editor.lineStartByte(result.line - 1)
         let s = lineStart + result.matchRange.location
         let e = s + result.matchRange.length
-        _ = tab.editor.view.message(UInt32(SCI.SETSEL), wParam: UInt(s), lParam: e)
+        tab.editor.selectRange(NSRange(location: s, length: e - s))
         updateStatus()
     }
 
