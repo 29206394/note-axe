@@ -16,15 +16,17 @@ struct ThemeTestMain {
         _ = app
 
         // ===== 6 主题齐全 =====
-        check("6 个主题", NppThemePreset.all.count == 6)
+        check("7 个主题", NppThemePreset.all.count == 7)
         let names = NppThemePreset.all.map { $0.name }
-        check("主题名唯一", Set(names).count == 6)
+        check("主题名唯一", Set(names).count == 7)
         check("含 light", names.contains("light"))
         check("含 dark", names.contains("dark"))
         check("含 solarized-light", names.contains("solarized-light"))
         check("含 one-dark", names.contains("one-dark"))
         check("含 vim-dark", names.contains("vim-dark"))
         check("含 solarized-dark", names.contains("solarized-dark"))
+        check("含 graphite", names.contains("graphite"))
+        check("graphite 是暗色", NppThemePreset.all.first(where: { $0.name == "graphite" })?.isDark == true)
 
         // ===== 语法色字段完整 =====
         for theme in NppThemePreset.all {

@@ -238,14 +238,23 @@ final class EditorView: NSObject {
 
     /// 设置 lexer 属性（SCI_SETPROPERTY：wParam=key 指针，lParam=value 指针）
     func setProperty(_ key: String, value: String) {
-        let keyBytes = Array(key.utf8) + [0]
-        let valBytes = Array(value.utf8) + [0]
-        keyBytes.withUnsafeBufferPointer { kbuf in
-            valBytes.withUnsafeBufferPointer { vbuf in
+        withUTF8Buffer(key + "\0") { kptr in
+            withUTF8Buffer(value + "\0") { vptr in
                 _ = view.message(UInt32(SCI.SETPROPERTY),
-                                 wParam: UInt(bitPattern: kbuf.baseAddress!),
-                                 lParam: Int(bitPattern: vbuf.baseAddress!))
+                                 wParam: UInt(bitPattern: kptr),
+                                 lParam: Int(bitPattern: vptr))
             }
+        }
+    }
+
+    // MARK: - 指针工具
+
+    /// 通用 UTF-8 指针闭包（Scintilla 消息传 C 字符串指针的统一入口）
+    /// 指针在闭包内有效，返回泛型结果
+    @discardableResult
+    private func withUTF8Buffer<T>(_ string: String, _ body: (UnsafePointer<UInt8>) -> T) -> T {
+        Array(string.utf8).withUnsafeBufferPointer { buf in
+            body(buf.baseAddress!)
         }
     }
 
@@ -331,10 +340,8 @@ final class EditorView: NSObject {
         _ = view.message(UInt32(SCI.SETTARGETSTART), wParam: UInt(from), lParam: 0)
         _ = view.message(UInt32(SCI.SETTARGETEND), wParam: UInt(docLen), lParam: 0)
 
-        let bytes = Array(needle.utf8)
-        let foundPos = bytes.withUnsafeBufferPointer { buf -> Int in
-            let ptr = buf.baseAddress!
-            return Int(view.message(UInt32(SCI.SEARCHINTARGET), wParam: UInt(bytes.count), lParam: Int(bitPattern: ptr)))
+        let foundPos = withUTF8Buffer(needle) { ptr in
+            Int(view.message(UInt32(SCI.SEARCHINTARGET), wParam: UInt(needle.utf8.count), lParam: Int(bitPattern: ptr)))
         }
         guard foundPos >= 0 else { return nil }
         let s = Int(view.message(UInt32(SCI.GETTARGETSTART), wParam: 0, lParam: 0))
@@ -350,22 +357,20 @@ final class EditorView: NSObject {
     func findPrevious(_ needle: String, fromBytePos from: Int, flags: Int = 0) -> NSRange? {
         guard !needle.isEmpty else { return nil }
         _ = view.message(UInt32(SCI.SETSEARCHFLAGS), wParam: UInt(flags), lParam: 0)
-        let bytes = Array(needle.utf8)
         // 1. 设锚点（选区起点 = from，排除当前位置避免重复命中）
         _ = view.message(UInt32(SCI.SETSEL), wParam: UInt(max(0, from)), lParam: Int(max(0, from)))
         // 2. 锚点 = 当前选区起点
         _ = view.message(UInt32(SCI.SEARCHANCHOR), wParam: 0, lParam: 0)
         // 3. 反向搜索（wParam = flags）
-        let foundPos = bytes.withUnsafeBufferPointer { buf -> Int in
-            let ptr = buf.baseAddress!
-            return Int(view.message(UInt32(SCI.SEARCHPREV), wParam: UInt(flags), lParam: Int(bitPattern: ptr)))
+        let foundPos = withUTF8Buffer(needle) { ptr in
+            Int(view.message(UInt32(SCI.SEARCHPREV), wParam: UInt(flags), lParam: Int(bitPattern: ptr)))
         }
         guard foundPos >= 0 else {
             // 还原光标
             _ = view.message(UInt32(SCI.SETSEL), wParam: UInt(from), lParam: Int(from))
             return nil
         }
-        return NSRange(location: foundPos, length: bytes.count)
+        return NSRange(location: foundPos, length: needle.utf8.count)
     }
 
     /// 全部替换，返回替换次数
@@ -382,14 +387,12 @@ final class EditorView: NSObject {
             // 每次搜索前重置 target（SearchInTarget 会改写 target）
             _ = view.message(UInt32(SCI.SETTARGETSTART), wParam: UInt(searchFrom), lParam: 0)
             _ = view.message(UInt32(SCI.SETTARGETEND), wParam: UInt(docLen), lParam: 0)
-            let foundPos = needleBytes.withUnsafeBufferPointer { buf -> Int in
-                let ptr = buf.baseAddress!
-                return Int(view.message(UInt32(SCI.SEARCHINTARGET), wParam: UInt(needleBytes.count), lParam: Int(bitPattern: ptr)))
+            let foundPos = withUTF8Buffer(needle) { ptr in
+                Int(view.message(UInt32(SCI.SEARCHINTARGET), wParam: UInt(needleBytes.count), lParam: Int(bitPattern: ptr)))
             }
             if foundPos < 0 { break }
             let ts = Int(view.message(UInt32(SCI.GETTARGETSTART), wParam: 0, lParam: 0))
-            replBytes.withUnsafeBufferPointer { buf in
-                let ptr = buf.baseAddress!
+            withUTF8Buffer(replacement) { ptr in
                 _ = view.message(UInt32(SCI.REPLACETARGET), wParam: UInt(replBytes.count), lParam: Int(bitPattern: ptr))
             }
             count += 1
@@ -418,9 +421,8 @@ final class EditorView: NSObject {
         while searchFrom <= docLen {
             _ = view.message(UInt32(SCI.SETTARGETSTART), wParam: UInt(searchFrom), lParam: 0)
             _ = view.message(UInt32(SCI.SETTARGETEND), wParam: UInt(docLen), lParam: 0)
-            let found = needleBytes.withUnsafeBufferPointer { buf -> Int in
-                let ptr = buf.baseAddress!
-                return Int(view.message(UInt32(SCI.SEARCHINTARGET), wParam: UInt(needleBytes.count), lParam: Int(bitPattern: ptr)))
+            let found = withUTF8Buffer(needle) { ptr in
+                Int(view.message(UInt32(SCI.SEARCHINTARGET), wParam: UInt(needleBytes.count), lParam: Int(bitPattern: ptr)))
             }
             if found < 0 { break }
             let s = Int(view.message(UInt32(SCI.GETTARGETSTART), wParam: 0, lParam: 0))
@@ -457,9 +459,8 @@ final class EditorView: NSObject {
         while searchFrom <= docLen {
             _ = view.message(UInt32(SCI.SETTARGETSTART), wParam: UInt(searchFrom), lParam: 0)
             _ = view.message(UInt32(SCI.SETTARGETEND), wParam: UInt(docLen), lParam: 0)
-            let found = needleBytes.withUnsafeBufferPointer { buf -> Int in
-                let ptr = buf.baseAddress!
-                return Int(view.message(UInt32(SCI.SEARCHINTARGET), wParam: UInt(needleBytes.count), lParam: Int(bitPattern: ptr)))
+            let found = withUTF8Buffer(needle) { ptr in
+                Int(view.message(UInt32(SCI.SEARCHINTARGET), wParam: UInt(needleBytes.count), lParam: Int(bitPattern: ptr)))
             }
             if found < 0 { break }
             let s = Int(view.message(UInt32(SCI.GETTARGETSTART), wParam: 0, lParam: 0))
@@ -500,6 +501,46 @@ final class EditorView: NSObject {
 
     var lineCount: Int {
         Int(view.message(UInt32(SCI.GETLINECOUNT), wParam: 0, lParam: 0))
+    }
+
+    /// 选区起点（字节位置）
+    var selectionStartByte: Int {
+        Int(view.message(UInt32(SCI.GETSELECTIONSTART), wParam: 0, lParam: 0))
+    }
+
+    /// 选区终点（字节位置）
+    var selectionEndByte: Int {
+        Int(view.message(UInt32(SCI.GETSELECTIONEND), wParam: 0, lParam: 0))
+    }
+
+    /// 滚动使光标可见
+    func scrollToCaret() {
+        _ = view.message(UInt32(SCI.SCROLLCARET), wParam: 0, lParam: 0)
+    }
+
+    /// 选中字节范围（SETSEL 封装）
+    func selectRange(_ range: NSRange) {
+        _ = view.message(UInt32(SCI.SETSEL), wParam: UInt(range.location), lParam: Int(range.location + range.length))
+    }
+
+    /// 指定行起始字节位置（POSITIONFROMLINE 封装）
+    func lineStartByte(_ line: Int) -> Int {
+        Int(view.message(UInt32(SCI.POSITIONFROMLINE), wParam: UInt(line), lParam: 0))
+    }
+
+    /// 替换指定字节范围（SETTARGETSTART/END + REPLACETARGET 封装）
+    /// - Returns: 是否发生替换
+    @discardableResult
+    func replaceRange(_ range: NSRange, with replacement: String) -> Bool {
+        let start = range.location
+        let end = range.location + range.length
+        _ = view.message(UInt32(SCI.SETTARGETSTART), wParam: UInt(start), lParam: 0)
+        _ = view.message(UInt32(SCI.SETTARGETEND), wParam: UInt(end), lParam: 0)
+        let count = replacement.utf8.count
+        let changed = withUTF8Buffer(replacement) { ptr in
+            view.message(UInt32(SCI.REPLACETARGET), wParam: UInt(count), lParam: Int(bitPattern: ptr))
+        }
+        return changed > 0
     }
 
     // MARK: - 括号匹配
@@ -557,9 +598,7 @@ final class EditorView: NSObject {
     /// 在光标处插入配对括号，光标保持在中间
     private func insertMatchingPair(_ close: Character) {
         let pos = Int(view.message(UInt32(SCI.GETCURRENTPOS), wParam: 0, lParam: 0))
-        let bytes = Array(String(close).utf8)
-        bytes.withUnsafeBufferPointer { buf in
-            let ptr = buf.baseAddress!
+        withUTF8Buffer(String(close)) { ptr in
             _ = view.message(UInt32(SCI.INSERTTEXT), wParam: UInt(pos), lParam: Int(bitPattern: ptr))
         }
         // 光标回到括号中间
@@ -605,9 +644,7 @@ final class EditorView: NSObject {
         }
         guard !indent.isEmpty else { return }
         let pos = Int(view.message(UInt32(SCI.GETCURRENTPOS), wParam: 0, lParam: 0))
-        let bytes = Array(indent.utf8)
-        bytes.withUnsafeBufferPointer { buf in
-            let ptr = buf.baseAddress!
+        withUTF8Buffer(indent) { ptr in
             _ = view.message(UInt32(SCI.INSERTTEXT), wParam: UInt(pos), lParam: Int(bitPattern: ptr))
         }
     }
@@ -669,16 +706,14 @@ final class EditorView: NSObject {
                 // 重建：缩进 + 去掉注释后的内容
                 var newText = String(repeating: " ", count: indentCount) + afterPrefix
                 if newText.hasSuffix(" ") { newText = String(newText.dropLast()) }
-                let bytes = Array(newText.utf8)
-                bytes.withUnsafeBufferPointer { buf in
-                    _ = view.message(UInt32(SCI.REPLACESEL), wParam: 0, lParam: Int(bitPattern: buf.baseAddress!))
+                withUTF8Buffer(newText) { ptr in
+                    _ = view.message(UInt32(SCI.REPLACESEL), wParam: 0, lParam: Int(bitPattern: ptr))
                 }
             } else {
                 // 注释：行首插入 prefix（保留缩进）
                 let newText = prefix + line
-                let bytes = Array(newText.utf8)
-                bytes.withUnsafeBufferPointer { buf in
-                    _ = view.message(UInt32(SCI.REPLACESEL), wParam: 0, lParam: Int(bitPattern: buf.baseAddress!))
+                withUTF8Buffer(newText) { ptr in
+                    _ = view.message(UInt32(SCI.REPLACESEL), wParam: 0, lParam: Int(bitPattern: ptr))
                 }
             }
         }
@@ -840,9 +875,8 @@ final class EditorView: NSObject {
         let newBlock = sorted.joined(separator: eol) + eol
         let prevSel = (selStart, selEnd)
         _ = view.message(UInt32(SCI.SETSEL), wParam: UInt(startPos), lParam: replaceEnd)
-        let blockBytes = Array(newBlock.utf8)
-        blockBytes.withUnsafeBufferPointer { buf in
-            _ = view.message(UInt32(SCI.REPLACESEL), wParam: 0, lParam: Int(bitPattern: buf.baseAddress!))
+        withUTF8Buffer(newBlock) { ptr in
+            _ = view.message(UInt32(SCI.REPLACESEL), wParam: 0, lParam: Int(bitPattern: ptr))
         }
         // 恢复选区
         _ = view.message(UInt32(SCI.SETSEL), wParam: UInt(prevSel.0), lParam: prevSel.1)
@@ -889,9 +923,7 @@ final class EditorView: NSObject {
         guard cands.count >= 1 else { return }
 
         let list = cands.joined(separator: "\n")
-        let bytes = Array(list.utf8)
-        bytes.withUnsafeBufferPointer { buf in
-            let ptr = buf.baseAddress!
+        withUTF8Buffer(list) { ptr in
             // AUTOCSHOW(wParam=剩余输入长度, lParam=候选列表指针)
             _ = view.message(UInt32(SCI.AUTOCSHOW), wParam: UInt(word.count), lParam: Int(bitPattern: ptr))
         }
