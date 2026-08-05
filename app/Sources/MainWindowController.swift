@@ -948,103 +948,23 @@ final class MainWindowController: NSWindowController {
 
     // MARK: - 字体
 
-    /// 字体设置对话框：字体/字号下拉 + 粗体/斜体 + 实时预览
+    /// 字体设置面板（独立 NSPanel，下拉框事件正常）
     @objc func menuFont(_ sender: Any?) {
-        let alert = NSAlert()
-        alert.messageText = "字体设置"
-        alert.addButton(withTitle: "确定")
-        alert.addButton(withTitle: "取消")
-
-        let grid = NSGridView(views: [])
-        grid.rowSpacing = 8
-        grid.columnSpacing = 8
-
-        // 字体下拉（等宽字体为主）
-        let fontPop = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 220, height: 26), pullsDown: false)
-        let fontNames = ["Menlo", "SF Mono", "Monaco", "Courier New", "Consolas", "Andale Mono", "SF Pro", "Helvetica"]
-        fontPop.addItems(withTitles: fontNames)
-        if let idx = fontNames.firstIndex(of: FontManager.shared.fontName) {
-            fontPop.selectItem(at: idx)
-        } else {
-            fontPop.addItem(withTitle: FontManager.shared.fontName)
-            fontPop.selectItem(withTitle: FontManager.shared.fontName)
+        let panel = FontSettingsWindowController { [weak self] font in
+            FontManager.shared.setFont(font)
+            self?.refreshStatusBar()
         }
-
-        // 字号下拉（常用字号）
-        let sizePop = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 80, height: 26), pullsDown: false)
-        let sizes = [8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32, 36, 48, 64]
-        sizePop.addItems(withTitles: sizes.map { "\($0)" })
-        if let idx = sizes.firstIndex(of: FontManager.shared.fontSize) {
-            sizePop.selectItem(at: idx)
-        }
-
-        // 粗体/斜体
-        let boldCheck = NSButton(checkboxWithTitle: "粗体", target: nil, action: nil)
-        boldCheck.state = FontManager.shared.bold ? .on : .off
-        let italicCheck = NSButton(checkboxWithTitle: "斜体", target: nil, action: nil)
-        italicCheck.state = FontManager.shared.italic ? .on : .off
-
-        // 预览
-        let preview = NSTextField(labelWithString: "AaBbCc 123 中文预览")
-        preview.font = FontManager.shared.currentFont
-        preview.textColor = .labelColor
-
-        // 实时刷新预览
-        let updatePreview = {
-            let name = fontPop.titleOfSelectedItem ?? "Menlo"
-            let size = CGFloat(sizePop.titleOfSelectedItem.flatMap(Int.init) ?? 13)
-            var traits: NSFontTraitMask = []
-            if boldCheck.state == .on { traits.insert(.boldFontMask) }
-            if italicCheck.state == .on { traits.insert(.italicFontMask) }
-            let base = NSFont(name: name, size: size) ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
-            preview.font = NSFontManager.shared.convert(base, toHaveTrait: traits)
-        }
-        fontPop.target = self
-        fontPop.action = #selector(fontDialogChanged(_:))
-        sizePop.target = self
-        sizePop.action = #selector(fontDialogChanged(_:))
-        boldCheck.target = self
-        boldCheck.action = #selector(fontDialogChanged(_:))
-        italicCheck.target = self
-        italicCheck.action = #selector(fontDialogChanged(_:))
-        // 保存引用供回调使用
-        fontDialogFontPop = fontPop
-        fontDialogSizePop = sizePop
-        fontDialogBoldCheck = boldCheck
-        fontDialogItalicCheck = italicCheck
-        fontDialogPreview = preview
-        fontDialogUpdate = updatePreview
-
-        grid.addRow(with: [NSTextField(labelWithString: "字体:"), fontPop])
-        grid.addRow(with: [NSTextField(labelWithString: "字号:"), sizePop])
-        grid.addRow(with: [NSTextField(labelWithString: "样式:"), NSStackView(views: [boldCheck, italicCheck])])
-        grid.addRow(with: [NSTextField(labelWithString: "预览:"), preview])
-
-        alert.accessoryView = grid
-
-        if alert.runModal() == .alertFirstButtonReturn {
-            let name = fontPop.titleOfSelectedItem ?? "Menlo"
-            let size = CGFloat(sizePop.titleOfSelectedItem.flatMap(Int.init) ?? 13)
-            var traits: NSFontTraitMask = []
-            if boldCheck.state == .on { traits.insert(.boldFontMask) }
-            if italicCheck.state == .on { traits.insert(.italicFontMask) }
-            let base = NSFont(name: name, size: size) ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
-            FontManager.shared.setFont(NSFontManager.shared.convert(base, toHaveTrait: traits))
-            refreshStatusBar()
+        // 持有引用防释放（close 后释放）
+        fontSettingsPanel = panel
+        panel.showWindow(nil)
+        if let w = panel.window {
+            NSApp.activate(ignoringOtherApps: true)
+            w.center()
+            w.makeKeyAndOrderFront(nil)
         }
     }
 
-    /// 字体对话框控件引用（预览实时刷新用）
-    private weak var fontDialogFontPop: NSPopUpButton?
-    private weak var fontDialogSizePop: NSPopUpButton?
-    private weak var fontDialogBoldCheck: NSButton?
-    private weak var fontDialogItalicCheck: NSButton?
-    private weak var fontDialogPreview: NSTextField?
-    private var fontDialogUpdate: (() -> Void)?
-
-    @objc func fontDialogChanged(_ sender: Any?) {
-        fontDialogUpdate?()
-    }
+    private var fontSettingsPanel: FontSettingsWindowController?
 
     // MARK: - 插件动作
 
