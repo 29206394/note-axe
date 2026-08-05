@@ -89,6 +89,21 @@ final class EditorView: NSObject {
         // 书签 marker（0）用主题强调色
         _ = view.message(UInt32(SCI.MARKERSETFORE), wParam: UInt(Self.bookmarkMarker), lParam: ThemeManager.scintillaColor(theme.braceMatchBG))
         _ = view.message(UInt32(SCI.MARKERSETBACK), wParam: UInt(Self.bookmarkMarker), lParam: ThemeManager.scintillaColor(theme.editorBG))
+
+        // 语法高亮（Lexilla 通用 style 位：注释 2/3、数字 4、关键字 5/7/16/17、字符串 6/9/12、操作符 10、标识符 11）
+        let kw = ThemeManager.scintillaColor(theme.syntax.keyword)
+        let str = ThemeManager.scintillaColor(theme.syntax.string)
+        let cmt = ThemeManager.scintillaColor(theme.syntax.comment)
+        let num = ThemeManager.scintillaColor(theme.syntax.number)
+        let op = ThemeManager.scintillaColor(theme.syntax.operatorChar)
+        let idn = ThemeManager.scintillaColor(theme.syntax.identifier)
+        for style in [2, 3] { _ = view.message(UInt32(SCI.STYLESETFORE), wParam: UInt(style), lParam: cmt) }
+        for style in [4] { _ = view.message(UInt32(SCI.STYLESETFORE), wParam: UInt(style), lParam: num) }
+        for style in [5, 7, 16, 17] { _ = view.message(UInt32(SCI.STYLESETFORE), wParam: UInt(style), lParam: kw) }
+        for style in [6, 9, 12] { _ = view.message(UInt32(SCI.STYLESETFORE), wParam: UInt(style), lParam: str) }
+        for style in [10] { _ = view.message(UInt32(SCI.STYLESETFORE), wParam: UInt(style), lParam: op) }
+        for style in [11] { _ = view.message(UInt32(SCI.STYLESETFORE), wParam: UInt(style), lParam: idn) }
+
         colourise()
     }
 
