@@ -63,6 +63,8 @@ final class EditorView: NSObject {
         _ = view.message(UInt32(SCI.STYLESETFORE), wParam: 32, lParam: fg)
         _ = view.message(UInt32(SCI.STYLESETBACK), wParam: 32, lParam: bg)
         _ = view.message(UInt32(SCI.STYLECLEARALL), wParam: 0, lParam: 0)
+        // STYLECLEARALL 会重置所有 style 的字体 → 重新应用当前字体（否则新标签字体被冲掉）
+        FontManager.shared.applyFont(to: view)
         // 行号边距样式（STYLE_LINENUMBER=33）
         _ = view.message(UInt32(SCI.STYLESETFORE), wParam: 33, lParam: lineNumFG)
         _ = view.message(UInt32(SCI.STYLESETBACK), wParam: 33, lParam: lineNumBG)
