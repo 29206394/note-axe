@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 
 CFG="${1:-Release}"
 BUILD_DIR="build/$CFG"
-APP_DIR="$BUILD_DIR/NppX.app"
+APP_DIR="$BUILD_DIR/note-axe.app"
 SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
 echo "SDK: $SDKROOT"
 
@@ -83,8 +83,8 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>NppX</string>
-    <key>CFBundleDisplayName</key><string>NppX</string>
+    <key>CFBundleName</key><string>note-axe</string>
+    <key>CFBundleDisplayName</key><string>note-axe</string>
     <key>CFBundleIdentifier</key><string>com.nppx.editor</string>
     <key>CFBundleVersion</key><string>0.1.0</string>
     <key>CFBundleShortVersionString</key><string>0.1.0</string>
