@@ -9,6 +9,8 @@ final class EditorTabViewController: NSViewController {
     let document: NppDocument
     private var fileWatcher: FileWatcher?
     private var suppressReloadPrompt = false
+    /// 纯文本自动检测防抖定时器（extension 内不能用 stored property）
+    private var autoDetectTimer: Timer?
 
     // 状态栏更新回调（窗口层监听）
     var onStatusChange: ((String) -> Void)?
@@ -171,6 +173,10 @@ extension EditorTabViewController: ScintillaNotificationProtocol {
         // 文档被修改 → 刷新标题/状态栏
         if n.nmhdr.code == Int32(SCN_MODIFIED) {
             onStatusChange?(document.displayTitle + (editor.isModified ? " ●" : ""))
+            // 纯文本自动检测：未手动选择语言且内容变化 → 尝试识别（节流 1.5s）
+            if document.lexerName == nil {
+                autoDetectThrottle()
+            }
         }
         // 光标/选区移动 → 实时刷新状态栏（行/列/选中数）+ 括号匹配
         if n.nmhdr.code == Int32(SCN_UPDATEUI) {
@@ -199,6 +205,23 @@ extension EditorTabViewController: ScintillaNotificationProtocol {
                 wParam: UInt(n.wParam),
                 lParam: Int(n.lParam)
             )
+        }
+    }
+
+    // MARK: - 纯文本内容自动检测（输入/粘贴时）
+
+    /// 内容自动检测（节流：1.5s 防抖，避免每次按键都检测）
+    func autoDetectThrottle() {
+        autoDetectTimer?.invalidate()
+        autoDetectTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: false) { [weak self] _ in
+            guard let self = self, self.document.lexerName == nil else { return }
+            let text = self.editor.text
+            guard text.count > 10 else { return }
+            if let detected = LanguageManager.detectByContent(text) {
+                self.document.lexerName = detected
+                self.editor.setLanguage(detected)
+                self.onStatusChange?(self.document.displayTitle + (self.editor.isModified ? " ●" : ""))
+            }
         }
     }
 }
