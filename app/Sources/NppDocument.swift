@@ -96,30 +96,28 @@ final class NppDocument {
     }
 
     /// 读取文件内容（按检测到的编码解码）
-    func readContents() -> String {
-        guard let u = url else { return "" }
-        do {
-            let data = try Data(contentsOf: u)
-            self.encoding = NppDocument.detectEncoding(data)
-            let body: Data
-            switch self.encoding {
-            case .utf8BOM:
-                body = data.dropFirst(3)
-                return String(data: body, encoding: .utf8) ?? ""
-            case .utf16LE:
-                body = data.dropFirst(2)
-                return String(data: body, encoding: .utf16LittleEndian) ?? ""
-            case .utf16BE:
-                body = data.dropFirst(2)
-                return String(data: body, encoding: .utf16BigEndian) ?? ""
-            case .utf8:
-                return String(data: data, encoding: .utf8) ?? ""
-            case .other(let raw):
-                return String(data: data, encoding: String.Encoding(rawValue: raw)) ?? ""
-            }
-        } catch {
-            NSLog("NppX: read failed %@", error.localizedDescription)
-            return ""
+    /// 失败时抛错（文件不存在/无权限等），由调用方提示用户
+    func readContents() throws -> String {
+        guard let u = url else {
+            throw NSError(domain: "NppX", code: 2, userInfo: [NSLocalizedDescriptionKey: "文档没有文件路径"])
+        }
+        let data = try Data(contentsOf: u)
+        self.encoding = NppDocument.detectEncoding(data)
+        let body: Data
+        switch self.encoding {
+        case .utf8BOM:
+            body = data.dropFirst(3)
+            return String(data: body, encoding: .utf8) ?? ""
+        case .utf16LE:
+            body = data.dropFirst(2)
+            return String(data: body, encoding: .utf16LittleEndian) ?? ""
+        case .utf16BE:
+            body = data.dropFirst(2)
+            return String(data: body, encoding: .utf16BigEndian) ?? ""
+        case .utf8:
+            return String(data: data, encoding: .utf8) ?? ""
+        case .other(let raw):
+            return String(data: data, encoding: String.Encoding(rawValue: raw)) ?? ""
         }
     }
 
