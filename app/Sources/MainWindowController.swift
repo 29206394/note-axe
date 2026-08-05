@@ -828,6 +828,24 @@ final class MainWindowController: NSWindowController {
         viewMenu.addItem(.separator())
         menuItem(viewMenu, "切换主题", #selector(menuToggleTheme(_:)), "")
         menuItem(viewMenu, "字体…", #selector(menuFont(_:)), "")
+        // Tab 宽度子菜单
+        let tabItem = NSMenuItem(title: "Tab 宽度", action: nil, keyEquivalent: "")
+        let tabMenu = NSMenu(title: "Tab 宽度")
+        tabItem.submenu = tabMenu
+        let tabWidths = [2, 4, 8]
+        for w in tabWidths {
+            let item = NSMenuItem(title: "\(w) 空格", action: #selector(menuSetTabWidth(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = w
+            item.state = (UserDefaults.standard.object(forKey: "nppx.tabWidth") as? Int ?? 4) == w ? .on : .off
+            tabMenu.addItem(item)
+        }
+        viewMenu.addItem(tabItem)
+        // Tab 转空格勾选
+        let spacesItem = NSMenuItem(title: "Tab 转空格", action: #selector(menuToggleTabToSpaces(_:)), keyEquivalent: "")
+        spacesItem.target = self
+        spacesItem.state = (UserDefaults.standard.object(forKey: "nppx.useSpaces") as? Bool ?? true) ? .on : .off
+        viewMenu.addItem(spacesItem)
         viewMenu.addItem(.separator())
 
         // 插件菜单
@@ -944,6 +962,37 @@ final class MainWindowController: NSWindowController {
         let count = tab.editor.selectAllMatches(searchBar.stringValue, flags: currentSearchFlags)
         updateStatus()
         if count == 0 { NSSound.beep() }
+    }
+
+    // MARK: - 缩进设置动作
+
+    @objc func menuSetTabWidth(_ sender: NSMenuItem) {
+        guard let w = sender.representedObject as? Int else { return }
+        UserDefaults.standard.set(w, forKey: "nppx.tabWidth")
+        applyIndentToAll()
+        refreshStatusBar()
+        // 刷新菜单勾选
+        if let tabMenu = sender.menu {
+            for item in tabMenu.items {
+                item.state = (item.representedObject as? Int) == w ? .on : .off
+            }
+        }
+    }
+
+    @objc func menuToggleTabToSpaces(_ sender: NSMenuItem) {
+        let current = UserDefaults.standard.object(forKey: "nppx.useSpaces") as? Bool ?? true
+        UserDefaults.standard.set(!current, forKey: "nppx.useSpaces")
+        sender.state = !current ? .on : .off
+        applyIndentToAll()
+    }
+
+    /// 缩进设置应用到所有已开编辑器
+    private func applyIndentToAll() {
+        for pane in panes {
+            for vc in pane.allTabViewControllers() {
+                vc.editor.applyIndentSettings()
+            }
+        }
     }
 
     // MARK: - 主题动作
