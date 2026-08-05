@@ -90,6 +90,14 @@ open build/Release/NppX.app
 - **标签拖出独立窗口**：拖拽标签出窗口边界 → 新窗口打开该文件
 - **文件对比**：文件菜单 → 文件对比…，并排 diff 高亮（红=删除 绿=新增）
 
+### P7 — 会话与可靠性
+
+- **崩溃恢复**：每 30 秒内容快照（Application Support/snapshots），异常退出后下次启动恢复未保存修改（弹窗提示数量）
+- **多窗口会话**：重启恢复全部窗口布局（窗口 → 分屏 → 标签），向后兼容旧单窗口格式
+- **标签拖回合并**：拖出窗口又拖回 = 取消 detach；完全拖出松开 = 独立窗口
+- **标签滚动到可视区**：标签溢出时激活标签自动滚入可视区
+- **CI 流水线**：.gitlab-ci.yml（Linux runner 纯逻辑套件）+ scripts/ci_pure_tests.sh
+
 ## 关键机制
 
 - **SCI 消息**：826 个常量由 `gen_scintilla_constants.py` 从 Scintilla.h 自动生成（单一真源，禁止手抄）
@@ -98,7 +106,7 @@ open build/Release/NppX.app
 
 ## 测试
 
-`tests/` 目录的离屏测试（无 UI，直接编译运行），共 33 套件：
+`tests/` 目录的离屏测试（无 UI，直接编译运行），共 35 套件：
 
 **内核/标签栏**
 - `smoke_test.cpp`：C++ 内核冒烟（clang++ 链接 libLexilla.a）
