@@ -675,6 +675,24 @@ final class MainWindowController: NSWindowController {
         }
     }
 
+    func findPrevious() {
+        guard let tab = currentTab, !searchBar.stringValue.isEmpty else { return }
+        let needle = searchBar.stringValue
+        let flags = currentSearchFlags
+        let selStart = Int(tab.editor.view.message(UInt32(SCI.GETSELECTIONSTART), wParam: 0, lParam: 0))
+        if let range = tab.editor.findPrevious(needle, fromBytePos: selStart, flags: flags) {
+            _ = tab.editor.view.message(UInt32(SCI.SCROLLCARET), wParam: 0, lParam: 0)
+            updateStatus()
+        } else {
+            // 从末尾往前找（wrap）
+            if let range = tab.editor.findPrevious(needle, fromBytePos: tab.editor.length, flags: flags) {
+                updateStatus()
+            } else {
+                NSSound.beep()
+            }
+        }
+    }
+
     @objc private func replaceBarAction(_ sender: NSSearchField) {
         // 替换框回车：替换当前选中处并查找下一个
         guard let tab = currentTab, !searchBar.stringValue.isEmpty else { return }
@@ -1065,6 +1083,7 @@ final class MainWindowController: NSWindowController {
         editMenu.addItem(.separator())
         menuItem(editMenu, "查找", #selector(menuFind(_:)), "f")
         menuItem(editMenu, "查找下一个", #selector(menuFindNext(_:)), "g")
+        menuItem(editMenu, "查找上一个", #selector(menuFindPrevious(_:)), "G")
         editMenu.addItem(.separator())
         // 书签子菜单
         let bmItem = NSMenuItem(title: "书签", action: nil, keyEquivalent: "")
@@ -1198,6 +1217,7 @@ final class MainWindowController: NSWindowController {
     @objc func menuSelectAll(_ sender: Any?) { currentTab?.editor.selectAll() }
     @objc func menuFind(_ sender: Any?) { showFindBar() }
     @objc func menuFindNext(_ sender: Any?) { findNext() }
+    @objc func menuFindPrevious(_ sender: Any?) { findPrevious() }
 
     // MARK: - 行操作 / 大小写 / 编码 / EOL 动作
 

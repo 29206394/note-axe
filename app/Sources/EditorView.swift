@@ -327,6 +327,30 @@ final class EditorView: NSObject {
         return NSRange(location: s, length: e - s)
     }
 
+    /// 从 fromBytePos 向前搜索（Scintilla SEARCHANCHOR + SEARCHPREV 反向语义）
+    /// 注意：SEARCHANCHOR 忽略参数、用当前选区起点作锚 → 必须先 SETSEL 设锚
+    /// SEARCHPREV: wParam=搜索 flags，lParam=文本指针（长度用 strlen）
+    func findPrevious(_ needle: String, fromBytePos from: Int, flags: Int = 0) -> NSRange? {
+        guard !needle.isEmpty else { return nil }
+        _ = view.message(UInt32(SCI.SETSEARCHFLAGS), wParam: UInt(flags), lParam: 0)
+        let bytes = Array(needle.utf8)
+        // 1. 设锚点（选区起点 = from，排除当前位置避免重复命中）
+        _ = view.message(UInt32(SCI.SETSEL), wParam: UInt(max(0, from)), lParam: Int(max(0, from)))
+        // 2. 锚点 = 当前选区起点
+        _ = view.message(UInt32(SCI.SEARCHANCHOR), wParam: 0, lParam: 0)
+        // 3. 反向搜索（wParam = flags）
+        let foundPos = bytes.withUnsafeBufferPointer { buf -> Int in
+            let ptr = buf.baseAddress!
+            return Int(view.message(UInt32(SCI.SEARCHPREV), wParam: UInt(flags), lParam: Int(bitPattern: ptr)))
+        }
+        guard foundPos >= 0 else {
+            // 还原光标
+            _ = view.message(UInt32(SCI.SETSEL), wParam: UInt(from), lParam: Int(from))
+            return nil
+        }
+        return NSRange(location: foundPos, length: bytes.count)
+    }
+
     /// 全部替换，返回替换次数
     func replaceAll(_ needle: String, with replacement: String, flags: Int = 0) -> Int {
         guard !needle.isEmpty else { return 0 }
