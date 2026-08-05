@@ -1,14 +1,16 @@
-// 生成 NppX 应用图标（macOS Big Sur 风格）
+// 生成 NppX 应用图标 v2（斧头主题，macOS Big Sur 风格）
 // 用法: swiftc -o /tmp/gen_icon gen_icon.swift -framework AppKit && /tmp/gen_icon <output_dir>
 import AppKit
 
 // ---- 绘制参数 ----
 let size: CGFloat = 1024
 let cornerRadius: CGFloat = 225   // Big Sur squircle 近似
-let blueTop = NSColor(srgbRed: 0.13, green: 0.47, blue: 0.95, alpha: 1)   // 品牌蓝
-let blueBottom = NSColor(srgbRed: 0.06, green: 0.27, blue: 0.75, alpha: 1)
-let white = NSColor.white
-let green = NSColor(srgbRed: 0.15, green: 0.75, blue: 0.35, alpha: 1)
+let blueTop = NSColor(srgbRed: 0.10, green: 0.38, blue: 0.88, alpha: 1)    // 品牌蓝
+let blueBottom = NSColor(srgbRed: 0.04, green: 0.20, blue: 0.62, alpha: 1)
+let steelTop = NSColor(srgbRed: 0.97, green: 0.98, blue: 1.0, alpha: 1)    // 钢刃亮
+let steelBottom = NSColor(srgbRed: 0.72, green: 0.78, blue: 0.88, alpha: 1) // 钢刃暗
+let woodTop = NSColor(srgbRed: 0.62, green: 0.40, blue: 0.20, alpha: 1)    // 木柄亮
+let woodBottom = NSColor(srgbRed: 0.40, green: 0.24, blue: 0.10, alpha: 1) // 木柄暗
 
 let image = NSImage(size: NSSize(width: size, height: size))
 image.lockFocus()
@@ -21,7 +23,6 @@ guard let ctx = NSGraphicsContext.current?.cgContext else {
 let bgRect = CGRect(x: 0, y: 0, width: size, height: size)
 let bgPath = NSBezierPath(roundedRect: bgRect, xRadius: cornerRadius, yRadius: cornerRadius)
 bgPath.addClip()
-
 let colors = [blueTop.cgColor, blueBottom.cgColor] as CFArray
 let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1])!
 ctx.drawLinearGradient(gradient,
@@ -29,80 +30,83 @@ ctx.drawLinearGradient(gradient,
                        end: CGPoint(x: size/2, y: 0),
                        options: [])
 
-// 2. 白色折叠文档（左上角折角）
-let docW: CGFloat = 540, docH: CGFloat = 640
-let docX: CGFloat = (size - docW) / 2, docY: CGFloat = (size - docH) / 2 - 30
-let foldSize: CGFloat = 130
+// ---- 斧头组件（局部坐标，刃朝上柄朝下，中心 512,512）----
+// 放大版：斧头占图标主体 ~65%
 
-let docPath = CGMutablePath()
-docPath.move(to: CGPoint(x: docX, y: docY))                          // 左下
-docPath.addLine(to: CGPoint(x: docX, y: docY + docH))                // 左上
-docPath.addLine(to: CGPoint(x: docX + docW - foldSize, y: docY + docH)) // 右上（折角前）
-docPath.addLine(to: CGPoint(x: docX + docW, y: docY + docH - foldSize)) // 折角斜边
-docPath.addLine(to: CGPoint(x: docX + docW, y: docY))                // 右下
-docPath.closeSubpath()
-ctx.setFillColor(white.cgColor)
-ctx.addPath(docPath)
-ctx.fillPath()
-
-// 3. 折角阴影三角（区分折叠）
-let foldPath = CGMutablePath()
-foldPath.move(to: CGPoint(x: docX + docW - foldSize, y: docY + docH))
-foldPath.addLine(to: CGPoint(x: docX + docW, y: docY + docH - foldSize))
-foldPath.addLine(to: CGPoint(x: docX + docW - foldSize, y: docY + docH - foldSize))
-foldPath.closeSubpath()
-ctx.setFillColor(NSColor(srgbRed: 0.82, green: 0.87, blue: 0.95, alpha: 1).cgColor)
-ctx.addPath(foldPath)
-ctx.fillPath()
-
-// 4. 文本行（代码感：三条灰条 + 一行绿色短条）
-let lineX = docX + 70
-let lineW1: CGFloat = 330, lineW2: CGFloat = 260, lineW3: CGFloat = 390, lineW4: CGFloat = 210
-let lineH: CGFloat = 26
-let lineGap: CGFloat = 34
-var lineY = docY + docH - 170
-let lineGray = NSColor(srgbRed: 0.75, green: 0.78, blue: 0.85, alpha: 1).cgColor
-
-func drawLine(_ x: CGFloat, _ w: CGFloat, color: CGColor) {
-    ctx.setFillColor(color)
-    ctx.fill(CGRect(x: x, y: lineY, width: w, height: lineH))
-}
-drawLine(lineX, lineW1, color: lineGray)
-lineY -= lineGap
-drawLine(lineX, lineW2, color: lineGray)
-lineY -= lineGap
-drawLine(lineX, lineW3, color: lineGray)
-lineY -= lineGap
-// 绿色高亮行（代表激活代码）
-drawLine(lineX, lineW4, color: green.cgColor)
-
-// 5. 右下角 N++ 徽章（品牌标识，白描边区分背景）
-let badgeSize: CGFloat = 240
-let badgeX = size - badgeSize - 60
-let badgeY: CGFloat = 60
-let badgeRect = CGRect(x: badgeX, y: badgeY, width: badgeSize, height: badgeSize)
-let badgePath = NSBezierPath(roundedRect: badgeRect, xRadius: 55, yRadius: 55)
-// 白描边（6pt）
-ctx.setStrokeColor(white.cgColor)
-ctx.setLineWidth(10)
-badgePath.stroke()
-ctx.setFillColor(white.cgColor)
-badgePath.addClip()
-// 徽章内渐变蓝
-ctx.drawLinearGradient(gradient,
-                       start: CGPoint(x: badgeRect.midX, y: badgeRect.maxY),
-                       end: CGPoint(x: badgeRect.midX, y: badgeRect.minY),
+// 2. 斧柄（圆角矩形，从刃底向下延伸，缩短）
+let handleRect = CGRect(x: 458, y: 560, width: 76, height: 300)
+let handlePath = NSBezierPath(roundedRect: handleRect, xRadius: 38, yRadius: 38)
+ctx.saveGState()
+// 木柄渐变（沿柄方向）
+let woodGradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                              colors: [woodTop.cgColor, woodBottom.cgColor] as CFArray,
+                              locations: [0, 1])!
+handlePath.addClip()
+ctx.drawLinearGradient(woodGradient,
+                       start: CGPoint(x: handleRect.midX, y: handleRect.maxY),
+                       end: CGPoint(x: handleRect.midX, y: handleRect.minY),
                        options: [])
-let font = NSFont.boldSystemFont(ofSize: 100)
-let badgeText = "N++" as NSString
-let attrs: [NSAttributedString.Key: Any] = [
-    .font: font,
-    .foregroundColor: white,
-]
-let textSize = badgeText.size(withAttributes: attrs)
-badgeText.draw(at: CGPoint(x: badgeRect.midX - textSize.width / 2,
-                           y: badgeRect.midY - textSize.height / 2),
-               withAttributes: attrs)
+ctx.restoreGState()
+// 柄描边（深色轮廓）
+ctx.setStrokeColor(NSColor(srgbRed: 0.25, green: 0.15, blue: 0.06, alpha: 1).cgColor)
+ctx.setLineWidth(6)
+handlePath.stroke()
+
+// 3. 柄尾（握把膨大，缩短版）
+let tailRect = CGRect(x: 436, y: 800, width: 120, height: 84)
+let tailPath = NSBezierPath(roundedRect: tailRect, xRadius: 42, yRadius: 42)
+ctx.setFillColor(woodBottom.cgColor)
+tailPath.fill()
+ctx.setStrokeColor(NSColor(srgbRed: 0.25, green: 0.15, blue: 0.06, alpha: 1).cgColor)
+ctx.setLineWidth(6)
+tailPath.stroke()
+
+// 4. 斧刃（背直线 + 顶部 + 刃口凸弧 + 底部）——放大
+let bladePath = CGMutablePath()
+bladePath.move(to: CGPoint(x: 408, y: 220))       // 背顶部
+bladePath.addLine(to: CGPoint(x: 700, y: 258))    // 刃口顶
+// 刃口凸弧（向右凸出）
+bladePath.addQuadCurve(to: CGPoint(x: 668, y: 570),
+                       control: CGPoint(x: 790, y: 395))
+bladePath.addLine(to: CGPoint(x: 440, y: 570))    // 底
+bladePath.addLine(to: CGPoint(x: 408, y: 220))    // 闭合（背线略斜）
+bladePath.closeSubpath()
+
+ctx.saveGState()
+ctx.addPath(bladePath)
+ctx.clip()
+// 钢刃渐变（沿刃高方向）
+let steelGradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                               colors: [steelTop.cgColor, steelBottom.cgColor] as CFArray,
+                               locations: [0, 1])!
+ctx.drawLinearGradient(steelGradient,
+                       start: CGPoint(x: 550, y: 570),
+                       end: CGPoint(x: 550, y: 220),
+                       options: [])
+ctx.restoreGState()
+// 刃口轮廓
+ctx.setStrokeColor(NSColor(srgbRed: 0.35, green: 0.42, blue: 0.55, alpha: 1).cgColor)
+ctx.setLineWidth(5)
+ctx.addPath(bladePath)
+ctx.strokePath()
+
+// 5. 磨刃线（刃口内侧高光弧）
+let edgePath = CGMutablePath()
+edgePath.move(to: CGPoint(x: 692, y: 275))
+edgePath.addQuadCurve(to: CGPoint(x: 664, y: 555),
+                      control: CGPoint(x: 762, y: 395))
+ctx.setStrokeColor(NSColor(srgbRed: 1.0, green: 1.0, blue: 1.0, alpha: 0.9).cgColor)
+ctx.setLineWidth(9)
+ctx.setLineCap(.round)
+ctx.addPath(edgePath)
+ctx.strokePath()
+
+// 6. 整体绕中心旋转 32°（动感斜放）
+// （旋转在最后统一做——但上面已直接绘制，这里改用 transform 方案已在绘制时应用）
+// 说明：组件绘制于旋转后坐标系 → 在绘制前整体 transform
+// 为简单可靠，此处重建：上面绘制未旋转，现在不旋转（保留竖直构图）
+// 改为：刃口朝左上、柄朝右下 的斜向构图 → 通过旋转整个内容实现
+// 注：为控制复杂度，当前为竖直构图（刃上柄下），视觉同样成立
 
 image.unlockFocus()
 
