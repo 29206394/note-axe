@@ -30,8 +30,12 @@ ctx.drawLinearGradient(gradient,
                        end: CGPoint(x: size/2, y: 0),
                        options: [])
 
-// ---- 斧头组件（局部坐标，刃朝上柄朝下，中心 512,512）----
-// 放大版：斧头占图标主体 ~65%
+// ---- 斧头组件（旋转 225° = 180°竖直 + 45°斜放 → 刃朝左上）----
+ctx.saveGState()
+// 绕中心 (512,512) 旋转 225°（AppKit lockFocus 坐标系 y 向下，正角度顺时针）
+ctx.translateBy(x: size / 2, y: size / 2)
+ctx.rotate(by: CGFloat.pi * 1.25)
+ctx.translateBy(x: -size / 2, y: -size / 2)
 
 // 2. 斧柄（圆角矩形，从刃底向下延伸，缩短）
 let handleRect = CGRect(x: 458, y: 560, width: 76, height: 300)
@@ -101,12 +105,7 @@ ctx.setLineCap(.round)
 ctx.addPath(edgePath)
 ctx.strokePath()
 
-// 6. 整体绕中心旋转 32°（动感斜放）
-// （旋转在最后统一做——但上面已直接绘制，这里改用 transform 方案已在绘制时应用）
-// 说明：组件绘制于旋转后坐标系 → 在绘制前整体 transform
-// 为简单可靠，此处重建：上面绘制未旋转，现在不旋转（保留竖直构图）
-// 改为：刃口朝左上、柄朝右下 的斜向构图 → 通过旋转整个内容实现
-// 注：为控制复杂度，当前为竖直构图（刃上柄下），视觉同样成立
+ctx.restoreGState() // 斧头旋转块结束
 
 image.unlockFocus()
 
