@@ -461,6 +461,10 @@ final class MainWindowController: NSWindowController {
             self?.updateStatus()
             self?.refreshOutline()
         }
+        // + 按钮 → 新建标签
+        pane.onNewTabRequest = { [weak self] in
+            self?.newTab()
+        }
         pane.onTabsEmptied = { [weak self] pane in
             self?.handlePaneEmptied(pane)
         }
