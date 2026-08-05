@@ -274,6 +274,11 @@ final class MainWindowController: NSWindowController {
                 searchRow.bottomAnchor.constraint(equalTo: boxContentView.bottomAnchor),
             ])
         }
+        // 固定高度（防止 NSStackView .fill 拉伸占据大半个窗口）
+        let searchBoxHeight = searchBox.heightAnchor.constraint(equalToConstant: 44)
+        searchBoxHeight.priority = .required
+        searchBoxHeight.isActive = true
+        searchBox.setContentCompressionResistancePriority(.required, for: .vertical)
 
         // 分屏视图（编辑区）
         splitView.isVertical = true
@@ -380,12 +385,18 @@ final class MainWindowController: NSWindowController {
         fileSearchPanel.hasVerticalScroller = true
         fileSearchPanel.translatesAutoresizingMaskIntoConstraints = false
         fileSearchPanel.isHidden = true
-        fileSearchPanel.heightAnchor.constraint(equalToConstant: 160).isActive = true
+        // 固定高度 160（required 优先级 + 高压缩阻力，防止 NSStackView .fill 拉伸）
+        let panelHeight = fileSearchPanel.heightAnchor.constraint(equalToConstant: 160)
+        panelHeight.priority = .required
+        panelHeight.isActive = true
+        fileSearchPanel.setContentCompressionResistancePriority(.required, for: .vertical)
+        fileSearchPanel.setContentHuggingPriority(.defaultLow, for: .vertical)
 
         // 布局：窗口内菜单栏 → 搜索条 → 结果面板 → 分屏 → 状态栏
         let vStack = NSStackView(views: [inWindowMenuBar, searchBox, fileSearchPanel, outerSplitView, statusBar])
         vStack.orientation = .vertical
         vStack.spacing = 0
+        vStack.distribution = .fill
         vStack.detachesHiddenViews = true
         // 窗口内菜单栏高度
         inWindowMenuBar.translatesAutoresizingMaskIntoConstraints = false
