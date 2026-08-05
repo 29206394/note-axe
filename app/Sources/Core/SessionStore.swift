@@ -11,6 +11,7 @@ final class SessionStore {
         var panes: [[String]] = []        // 单窗口兼容：每个 pane 的文件路径数组
         var windows: [[[String]]] = []    // 多窗口：每个窗口的 panes（新格式）
         var activeTab: Int = 0            // 激活的 pane 内标签索引
+        var lexerOverrides: [String: String] = [:]  // 手动选择的语言（path → lexer 名）
     }
 
     private let defaultsKey = "NppXSession"
@@ -55,6 +56,19 @@ final class SessionStore {
     /// 兼容旧调用（单窗口）
     func save(panes: [[String]], activeTab: Int) {
         save(windows: [panes], activeTab: activeTab)
+    }
+
+    // MARK: - 手动语言覆盖（path → lexer）
+
+    /// 记录手动选择的语言（仅覆盖扩展名推导，非默认）
+    func setLexerOverride(path: String, lexer: String) {
+        data.lexerOverrides[path] = lexer
+        persist()
+    }
+
+    /// 读取手动语言覆盖
+    func lexerOverride(forPath path: String) -> String? {
+        data.lexerOverrides[path]
     }
 
     /// 清空会话（用户明确要求时）
