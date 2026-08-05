@@ -10,6 +10,8 @@ final class EditorView: NSObject {
 
     // 当前 lexer 桥（持有引用防释放）
     private var currentLexer: NppLexerBridge?
+    // 当前语言名（自动完成取关键字用）
+    private(set) var lexerName: String?
     // 缩放变化回调（状态栏显示缩放百分比）
     var onZoomChange: (() -> Void)?
 
@@ -108,6 +110,8 @@ final class EditorView: NSObject {
         view.message(UInt32(SCI.SETMULTIPLESELECTION), wParam: 1, lParam: 0)
         view.message(UInt32(SCI.SETADDITIONALSELECTIONTYPING), wParam: 1, lParam: 0)
         view.message(UInt32(SCI.SETMULTIPASTE), wParam: 1, lParam: 0) // SC_MULTIPASTE_EACH
+        // 自动完成
+        setupAutocomplete()
         // 语法高亮默认样式
         resetDefaultStyles()
     }
@@ -245,6 +249,7 @@ final class EditorView: NSObject {
         // 1. 解除旧 lexer（Scintilla 释放旧实例所有权）
         _ = view.message(UInt32(SCI.SETILEXER), wParam: 0, lParam: 0)
         currentLexer = nil
+        self.lexerName = lexerName
         setFoldingEnabled(false)
 
         guard let name = lexerName, !name.isEmpty else {
@@ -462,6 +467,54 @@ final class EditorView: NSObject {
         case 1: return "CR"   // SC_EOL_CR
         case 2: return "LF"   // SC_EOL_LF
         default: return "LF"
+        }
+    }
+
+    // MARK: - 自动完成
+
+    /// 配置自动完成列表行为
+    func setupAutocomplete() {
+        _ = view.message(UInt32(SCI.AUTOCSETIGNORECASE), wParam: 1, lParam: 0)
+        _ = view.message(UInt32(SCI.AUTOCSETCHOOSESINGLE), wParam: 0, lParam: 0)
+        _ = view.message(UInt32(SCI.AUTOCSETMAXHEIGHT), wParam: 8, lParam: 0)
+        _ = view.message(UInt32(SCI.AUTOCSETDROPRESTOFWORD), wParam: 1, lParam: 0)
+        // 分隔符：用 \n 分隔候选（避免干扰单词字符）
+        _ = view.message(UInt32(SCI.AUTOCSETSEPARATOR), wParam: UInt(Character("\n").asciiValue ?? 10), lParam: 0)
+    }
+
+    /// 光标所在词（输入自动完成时用）
+    func currentWord() -> String {
+        let pos = Int(view.message(UInt32(SCI.GETCURRENTPOS), wParam: 0, lParam: 0))
+        let start = Int(view.message(UInt32(SCI.WORDSTARTPOSITION), wParam: UInt(pos), lParam: 1))
+        let end = Int(view.message(UInt32(SCI.WORDENDPOSITION), wParam: UInt(pos), lParam: 1))
+        guard end > start else { return "" }
+        // 临时选中取词
+        let prevSel = (Int(view.message(UInt32(SCI.GETSELECTIONSTART), wParam: 0, lParam: 0)), Int(view.message(UInt32(SCI.GETSELECTIONEND), wParam: 0, lParam: 0)))
+        _ = view.message(UInt32(SCI.SETSEL), wParam: UInt(start), lParam: end)
+        let word = selectedText
+        _ = view.message(UInt32(SCI.SETSEL), wParam: UInt(prevSel.0), lParam: prevSel.1)
+        return word
+    }
+
+    /// 弹出自动完成（输入时调用）
+    func showAutocomplete() {
+        let word = currentWord()
+        guard word.count >= 2 else { return }
+        // 只对标识符触发
+        let first = word.unicodeScalars.first!
+        guard CharacterSet.letters.contains(first) || first == "_" else { return }
+
+        let keywords = AutoCompleteManager.keywords(forLexer: lexerName)
+        let docWords = AutoCompleteManager.documentWords(from: text, excluding: word)
+        let cands = AutoCompleteManager.candidates(keywords: keywords, documentWords: docWords, prefix: word)
+        guard cands.count >= 1 else { return }
+
+        let list = cands.joined(separator: "\n")
+        let bytes = Array(list.utf8)
+        bytes.withUnsafeBufferPointer { buf in
+            let ptr = buf.baseAddress!
+            // AUTOCSHOW(wParam=剩余输入长度, lParam=候选列表指针)
+            _ = view.message(UInt32(SCI.AUTOCSHOW), wParam: UInt(word.count), lParam: Int(bitPattern: ptr))
         }
     }
 
