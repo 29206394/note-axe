@@ -739,11 +739,12 @@ final class EditorView: NSObject {
     ///   - ascending: 升序
     ///   - removeDuplicates: 去重（保留首次出现）
     ///   - caseInsensitive: 忽略大小写
-    ///   - column: 按列排序（1 基列号；0 = 整行）
-    ///   - separator: 列分隔符（column > 0 时使用）
+    ///   - basis: 排序依据（0=整行 1=首字母 2=指定列）
+    ///   - column: 按列排序（1 基列号；basis==2 时使用）
+    ///   - separator: 列分隔符（basis==2 时使用）
     /// - Returns: 排序后是否发生修改
     @discardableResult
-    func sortLines(ascending: Bool, removeDuplicates: Bool = false, caseInsensitive: Bool = true, column: Int = 0, separator: String = " ") -> Bool {
+    func sortLines(ascending: Bool, removeDuplicates: Bool = false, caseInsensitive: Bool = true, basis: Int = 0, column: Int = 0, separator: String = " ") -> Bool {
         let selStart = Int(view.message(UInt32(SCI.GETSELECTIONSTART), wParam: 0, lParam: 0))
         let selEnd = Int(view.message(UInt32(SCI.GETSELECTIONEND), wParam: 0, lParam: 0))
         let hasSelection = selEnd > selStart
@@ -777,12 +778,19 @@ final class EditorView: NSObject {
         var lines = (startLine...endLine).map { lineText($0) }
         var changed = false
 
-        // 排序键提取（整行 or 指定列）
+        // 排序键提取（整行 / 首字母 / 指定列）
         func sortKey(_ line: String) -> String {
-            guard column > 0 else { return line }
-            let comps = line.components(separatedBy: separator)
-            guard comps.count >= column else { return line }
-            return comps[column - 1]
+            switch basis {
+            case 1: // 首字母
+                guard let first = line.first else { return line }
+                return String(first)
+            case 2: // 指定列
+                let comps = line.components(separatedBy: separator)
+                guard comps.count >= column else { return line }
+                return comps[column - 1]
+            default:
+                return line
+            }
         }
 
         if removeDuplicates {

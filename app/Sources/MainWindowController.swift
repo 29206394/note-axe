@@ -1093,15 +1093,7 @@ final class MainWindowController: NSWindowController {
         editMenu.addItem(.separator())
         menuItem(editMenu, "转大写", #selector(menuUppercase(_:)), "")
         menuItem(editMenu, "转小写", #selector(menuLowercase(_:)), "")
-        // 行排序子菜单
-        let sortItem = NSMenuItem(title: "行排序", action: nil, keyEquivalent: "")
-        let sortMenu = NSMenu(title: "行排序")
-        sortItem.submenu = sortMenu
-        menuItem(sortMenu, "升序排列", #selector(menuSortAscending(_:)), "")
-        menuItem(sortMenu, "降序排列", #selector(menuSortDescending(_:)), "")
-        menuItem(sortMenu, "升序排列并去重", #selector(menuSortAscendingUnique(_:)), "")
-        menuItem(sortMenu, "排序设置…", #selector(menuSortSettings(_:)), "")
-        editMenu.addItem(sortItem)
+        // 行排序已移至「工具 → 行排序」（P5 用户要求）
         // 注释切换
         menuItem(editMenu, "注释/取消注释", #selector(menuToggleComment(_:)), "/")
         editMenu.addItem(.separator())
@@ -1236,6 +1228,15 @@ final class MainWindowController: NSWindowController {
         toolMenu = NSMenu(title: "工具")
         toolItem.submenu = toolMenu
         menuItem(toolMenu, "文本统计…", #selector(menuTextStats(_:)), "")
+        // 行排序子菜单（工具）
+        let sortItem = NSMenuItem(title: "行排序", action: nil, keyEquivalent: "")
+        let sortMenu = NSMenu(title: "行排序")
+        sortItem.submenu = sortMenu
+        menuItem(sortMenu, "升序排列", #selector(menuSortAscending(_:)), "")
+        menuItem(sortMenu, "降序排列", #selector(menuSortDescending(_:)), "")
+        menuItem(sortMenu, "升序排列并去重", #selector(menuSortAscendingUnique(_:)), "")
+        menuItem(sortMenu, "排序设置…", #selector(menuSortSettings(_:)), "")
+        toolMenu.addItem(sortItem)
 
         // 窗口菜单（必须，否则窗口关闭/最小化快捷键异常）
         let winItem = NSMenuItem()
@@ -1334,10 +1335,11 @@ final class MainWindowController: NSWindowController {
         guard currentTab != nil else { return }
         let controller = SortSettingsWindowController()
         sortSettingsController = controller // 持有防释放
-        controller.onConfirm = { [weak self] ascending, caseInsensitive, dedupe, column, separator in
+        controller.onConfirm = { [weak self] ascending, caseInsensitive, dedupe, basis, column, separator in
             guard let self = self, let tab = self.currentTab else { return }
             _ = tab.editor.sortLines(ascending: ascending, removeDuplicates: dedupe,
-                                     caseInsensitive: caseInsensitive, column: column, separator: separator)
+                                     caseInsensitive: caseInsensitive, basis: basis.rawValue,
+                                     column: column, separator: separator)
             self.updateStatus()
         }
         controller.showWindow(nil)
