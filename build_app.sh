@@ -56,6 +56,7 @@ swiftc -O \
     app/Sources/InWindowMenuBar.swift \
     app/Sources/QuickToolbar.swift \
     app/Sources/FontSettingsWindowController.swift \
+    app/Sources/SortSettingsWindowController.swift \
     app/Sources/AutoCompleteManager.swift \
     app/Sources/OutlineParser.swift \
     app/Sources/OutlineViewController.swift \
