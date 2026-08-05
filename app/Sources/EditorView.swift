@@ -114,6 +114,8 @@ final class EditorView: NSObject {
         setupAutocomplete()
         // 缩进设置（Tab 宽度/空格转换，UserDefaults 持久化）
         applyIndentSettings()
+        // 自动换行（UserDefaults 持久化）
+        setWordWrap(UserDefaults.standard.bool(forKey: "nppx.wordWrap"))
         // 语法高亮默认样式
         resetDefaultStyles()
     }
@@ -555,6 +557,78 @@ final class EditorView: NSObject {
         let s = selectedText
         _ = view.message(UInt32(SCI.SETSEL), wParam: UInt(prevSel.0), lParam: prevSel.1)
         return s
+    }
+
+    // MARK: - 注释切换
+
+    /// 注释/取消注释当前选区（无选区则当前行）
+    /// - Parameter prefix: 行注释前缀（如 "//"、"#"）
+    func toggleComment(prefix: String) {
+        let selStart = Int(view.message(UInt32(SCI.GETSELECTIONSTART), wParam: 0, lParam: 0))
+        let selEnd = Int(view.message(UInt32(SCI.GETSELECTIONEND), wParam: 0, lParam: 0))
+        let hasSelection = selEnd > selStart
+
+        let startLine: Int
+        var endLine: Int
+        if hasSelection {
+            startLine = Int(view.message(UInt32(SCI.LINEFROMPOSITION), wParam: UInt(selStart), lParam: 0))
+            endLine = Int(view.message(UInt32(SCI.LINEFROMPOSITION), wParam: UInt(selEnd), lParam: 0))
+            // 选区结束若在该行开头（未选中内容），则排除最后一行
+            let selEndLineStart = Int(view.message(UInt32(SCI.POSITIONFROMLINE), wParam: UInt(endLine), lParam: 0))
+            if selEndLineStart == selEnd && endLine > startLine { endLine -= 1 }
+        } else {
+            startLine = Int(view.message(UInt32(SCI.LINEFROMPOSITION), wParam: UInt(selStart), lParam: 0))
+            endLine = startLine
+        }
+        guard startLine >= 0, endLine >= startLine else { return }
+
+        func lineText(_ line: Int) -> String {
+            let start = Int(view.message(UInt32(SCI.POSITIONFROMLINE), wParam: UInt(line), lParam: 0))
+            let end = Int(view.message(UInt32(SCI.GETLINEENDPOSITION), wParam: UInt(line), lParam: 0))
+            return textRange(from: start, to: end)
+        }
+
+        let lines = (startLine...endLine).map { lineText($0) }
+        // 全行已注释 → 取消；否则注释
+        let allCommented = lines.allSatisfy { $0.trimmingCharacters(in: .whitespaces).hasPrefix(prefix) }
+        // 从后往前处理（避免位置偏移）
+        for (offset, line) in lines.enumerated().reversed() {
+            let lineNo = startLine + offset
+            let start = Int(view.message(UInt32(SCI.POSITIONFROMLINE), wParam: UInt(lineNo), lParam: 0))
+            let end = Int(view.message(UInt32(SCI.GETLINEENDPOSITION), wParam: UInt(lineNo), lParam: 0))
+            _ = view.message(UInt32(SCI.SETSEL), wParam: UInt(start), lParam: end)
+            if allCommented {
+                // 取消注释：去掉行首（含前导空白后）的 prefix
+                let trimmed = line.drop { $0 == " " || $0 == "\t" }
+                let indentCount = line.count - trimmed.count
+                let afterPrefix = String(trimmed).dropFirst(prefix.count)
+                // 重建：缩进 + 去掉注释后的内容
+                var newText = String(repeating: " ", count: indentCount) + afterPrefix
+                if newText.hasSuffix(" ") { newText = String(newText.dropLast()) }
+                let bytes = Array(newText.utf8)
+                bytes.withUnsafeBufferPointer { buf in
+                    _ = view.message(UInt32(SCI.REPLACESEL), wParam: 0, lParam: Int(bitPattern: buf.baseAddress!))
+                }
+            } else {
+                // 注释：行首插入 prefix（保留缩进）
+                let newText = prefix + line
+                let bytes = Array(newText.utf8)
+                bytes.withUnsafeBufferPointer { buf in
+                    _ = view.message(UInt32(SCI.REPLACESEL), wParam: 0, lParam: Int(bitPattern: buf.baseAddress!))
+                }
+            }
+        }
+        // 恢复选区（整块行区域）
+        let blockStart = Int(view.message(UInt32(SCI.POSITIONFROMLINE), wParam: UInt(startLine), lParam: 0))
+        let blockEnd = Int(view.message(UInt32(SCI.GETLINEENDPOSITION), wParam: UInt(endLine), lParam: 0))
+        _ = view.message(UInt32(SCI.SETSEL), wParam: UInt(blockStart), lParam: blockEnd)
+    }
+
+    // MARK: - 自动换行
+
+    /// 设置自动换行（SC_WRAP_WORD=1 / SC_WRAP_NONE=0）
+    func setWordWrap(_ enabled: Bool) {
+        _ = view.message(UInt32(SCI.SETWRAPMODE), wParam: enabled ? 1 : 0, lParam: 0)
     }
 
     // MARK: - 空白显示 / 行尾修剪

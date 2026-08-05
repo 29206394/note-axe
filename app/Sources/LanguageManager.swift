@@ -45,4 +45,30 @@ struct LanguageManager {
         guard let ext = filename.split(separator: ".").last else { return nil }
         return extensionMap[String(ext).lowercased()]
     }
+
+    // MARK: - 注释风格（注释切换用）
+
+    /// 行注释前缀（按 lexer 名）；nil 表示该语言无行注释或未知
+    static func lineCommentPrefix(forLexer lexer: String?) -> String? {
+        guard let lexer = lexer?.lowercased() else { return nil }
+        // 无行注释的语言
+        let noLineComment: Set<String> = ["hypertext", "html", "markdown", "yaml", "props", "conf", "ini", "json", "xml", "vb", "batch", "cmake", "makefile", "diff"]
+        if noLineComment.contains(lexer) { return nil }
+        // // 风格
+        let doubleSlash: Set<String> = ["cpp", "objc", "rust", "dart", "go", "swift", "java", "kotlin", "csharp", "fsharp", "javascript", "typescript", "php", "css", "scss", "less", "bash", "shell", "zsh", "perl", "ruby", "lua", "ada", "pascal"]
+        if doubleSlash.contains(lexer) { return "//" }
+        // # 风格
+        let hash: Set<String> = ["python", "ruby", "perl", "shell", "zsh", "bash", "makefile", "cmake", "r", "yaml", "conf", "ini", "props", "docker", "tcl"]
+        if hash.contains(lexer) { return "#" }
+        // 特定语言
+        switch lexer {
+        case "sql": return "--"
+        case "vb", "vbs": return "'"
+        case "batch", "bat": return "REM "
+        case "tex", "latex": return "%"
+        case "lua": return "--"
+        case "ada": return "--"
+        default: return nil
+        }
+    }
 }
