@@ -32,22 +32,22 @@ struct SortExtTestMain {
 
         // ===== 按列排序（逗号分隔，第 2 列）=====
         editor.text = "a,30\nb,10\nc,20\n"
-        _ = editor.sortLines(ascending: true, column: 2, separator: ",")
+        _ = editor.sortLines(ascending: true, basis: 2, column: 2, separator: ",")
         check("按第 2 列升序", editor.text == "b,10\nc,20\na,30\n")
 
         // ===== 按列降序 =====
         editor.text = "a,30\nb,10\nc,20\n"
-        _ = editor.sortLines(ascending: false, column: 2, separator: ",")
+        _ = editor.sortLines(ascending: false, basis: 2, column: 2, separator: ",")
         check("按第 2 列降序", editor.text == "a,30\nc,20\nb,10\n")
 
         // ===== 按列去重（第 1 列相同保留首个）=====
         editor.text = "x,1\ny,2\nx,3\nz,4\n"
-        _ = editor.sortLines(ascending: true, removeDuplicates: true, column: 1, separator: ",")
+        _ = editor.sortLines(ascending: true, removeDuplicates: true, basis: 2, column: 1, separator: ",")
         check("按列去重", editor.text == "x,1\ny,2\nz,4\n")
 
         // ===== 列号超界 → 整行排序 =====
         editor.text = "b\nc\na\n"
-        _ = editor.sortLines(ascending: true, column: 5, separator: ",")
+        _ = editor.sortLines(ascending: true, basis: 2, column: 5, separator: ",")
         check("列号超界整行排序", editor.text == "a\nb\nc\n")
 
         print("\n\(failures == 0 ? "全部通过 🎉" : "失败 \(failures) 项")")
