@@ -98,7 +98,7 @@ open build/Release/NppX.app
 
 ## 测试
 
-仓库根目录的离屏测试（无 UI，直接编译运行），共 24 套件：
+`tests/` 目录的离屏测试（无 UI，直接编译运行），共 33 套件：
 
 **内核/标签栏**
 - `smoke_test.cpp`：C++ 内核冒烟（clang++ 链接 libLexilla.a）
@@ -132,14 +132,28 @@ open build/Release/NppX.app
 各套件编译命令见文件头部注释。Scintilla 类测试统一前缀：
 
 ```bash
-swiftc -o /tmp/xxx_test xxx_test.swift app/Sources/EditorView.swift \
-  app/Sources/ScintillaConstants.swift app/Sources/ThemeManager.swift \
-  app/Sources/ZoomableScintillaView.swift app/Sources/FontManager.swift \
-  app/Sources/AutoCompleteManager.swift -import-objc-header app/Bridging/NppX-Bridging-Header.h \
+swiftc -o /tmp/xxx_test tests/xxx_test.swift \
+  app/Sources/Editor/EditorView.swift app/Sources/Core/ScintillaConstants.swift \
+  app/Sources/Core/ThemeManager.swift app/Sources/Core/ZoomableScintillaView.swift \
+  app/Sources/Core/FontManager.swift app/Sources/Core/AutoCompleteManager.swift \
+  -import-objc-header app/Bridging/NppX-Bridging-Header.h \
   -Iscintilla/include -Iscintilla/src -Iscintilla/cocoa \
   -Ilexilla/include -Ilexilla/src -Ilexilla/lexlib \
   build/Release/app/NppLexerBridge.o build/Release/libScintilla.a build/Release/libLexilla.a \
   -lc++ -framework Cocoa -framework QuartzCore
+```
+
+**源码目录结构**（按域组织）：
+
+```
+app/Sources/
+  Core/     文档模型/语言/主题/字体/会话/宏/文件监听/自动完成/Scintilla 常量
+  Editor/   编辑器视图/标签控制器/编辑面板/大纲解析/diff 引擎
+  Window/   主窗口/窗口内菜单栏/快捷工具栏/字体与排序对话框/对比窗口
+  Sidebar/  文件树/大纲/书签侧栏
+  UI/       自绘标签栏
+  Plugin/   插件协议与示例
+  Tools/    文件搜索
 ```
 
 ## 许可证

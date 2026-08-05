@@ -35,34 +35,34 @@ swiftc -O \
     -Ilexilla/include -Ilexilla/src -Ilexilla/lexlib \
     -I "$BUILD_DIR" \
     app/Sources/main.swift \
-    app/Sources/NppDocument.swift \
-    app/Sources/EditorView.swift \
-    app/Sources/EditorTabViewController.swift \
-    app/Sources/EditorPane.swift \
-    app/Sources/TabBarView.swift \
-    app/Sources/FileWatcher.swift \
-    app/Sources/SessionStore.swift \
-    app/Sources/MacroManager.swift \
-    app/Sources/NppXPluginProtocol.swift \
-    app/Sources/SamplePlugins.swift \
-    app/Sources/FileTreeViewController.swift \
-    app/Sources/LanguageManager.swift \
-    app/Sources/ScintillaConstants.swift \
-    app/Sources/MainWindowController.swift \
-    app/Sources/ThemeManager.swift \
-    app/Sources/ZoomableScintillaView.swift \
-    app/Sources/FileSearcher.swift \
-    app/Sources/FontManager.swift \
-    app/Sources/InWindowMenuBar.swift \
-    app/Sources/QuickToolbar.swift \
-    app/Sources/FontSettingsWindowController.swift \
-    app/Sources/SortSettingsWindowController.swift \
-    app/Sources/AutoCompleteManager.swift \
-    app/Sources/OutlineParser.swift \
-    app/Sources/OutlineViewController.swift \
-    app/Sources/BookmarkViewController.swift \
-    app/Sources/DiffEngine.swift \
-    app/Sources/CompareWindowController.swift \
+    app/Sources/Core/NppDocument.swift \
+    app/Sources/Editor/EditorView.swift \
+    app/Sources/Editor/EditorTabViewController.swift \
+    app/Sources/Editor/EditorPane.swift \
+    app/Sources/UI/TabBarView.swift \
+    app/Sources/Core/FileWatcher.swift \
+    app/Sources/Core/SessionStore.swift \
+    app/Sources/Core/MacroManager.swift \
+    app/Sources/Plugin/NppXPluginProtocol.swift \
+    app/Sources/Plugin/SamplePlugins.swift \
+    app/Sources/Sidebar/FileTreeViewController.swift \
+    app/Sources/Core/LanguageManager.swift \
+    app/Sources/Core/ScintillaConstants.swift \
+    app/Sources/Window/MainWindowController.swift \
+    app/Sources/Core/ThemeManager.swift \
+    app/Sources/Core/ZoomableScintillaView.swift \
+    app/Sources/Tools/FileSearcher.swift \
+    app/Sources/Core/FontManager.swift \
+    app/Sources/Window/InWindowMenuBar.swift \
+    app/Sources/Window/QuickToolbar.swift \
+    app/Sources/Window/FontSettingsWindowController.swift \
+    app/Sources/Window/SortSettingsWindowController.swift \
+    app/Sources/Core/AutoCompleteManager.swift \
+    app/Sources/Editor/OutlineParser.swift \
+    app/Sources/Sidebar/OutlineViewController.swift \
+    app/Sources/Sidebar/BookmarkViewController.swift \
+    app/Sources/Editor/DiffEngine.swift \
+    app/Sources/Window/CompareWindowController.swift \
     "$BUILD_DIR/app/NppLexerBridge.o" \
     "$BUILD_DIR/libScintilla.a" \
     "$BUILD_DIR/libLexilla.a" \
