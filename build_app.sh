@@ -58,6 +58,7 @@ swiftc -O \
     app/Sources/AutoCompleteManager.swift \
     app/Sources/OutlineParser.swift \
     app/Sources/OutlineViewController.swift \
+    app/Sources/BookmarkViewController.swift \
     "$BUILD_DIR/app/NppLexerBridge.o" \
     "$BUILD_DIR/libScintilla.a" \
     "$BUILD_DIR/libLexilla.a" \

@@ -6,12 +6,15 @@ import Cocoa
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var mainWindow: MainWindowController?
+    // 所有窗口（支持多窗口；主窗口固定为第一个）
+    private(set) var windows: [MainWindowController] = []
     // Finder/文件关联打开的文件（open 事件可能早于窗口创建到达，先缓存）
     private var pendingOpenURLs: [URL] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let wc = MainWindowController()
         mainWindow = wc
+        windows = [wc]
         wc.showWindow(nil)
         // 补投递缓存的打开文件
         if !pendingOpenURLs.isEmpty {
@@ -37,6 +40,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             pendingOpenURLs.append(contentsOf: urls)
         }
+    }
+
+    /// 新建独立窗口（⌘⇧N）
+    func newWindow() {
+        let wc = MainWindowController()
+        windows.append(wc)
+        if mainWindow == nil { mainWindow = wc }
+        wc.showWindow(nil)
+        NSApp.activate(ignoringOtherApps: true)
     }
 }
 

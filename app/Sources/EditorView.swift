@@ -161,6 +161,29 @@ final class EditorView: NSObject {
         if line >= 0 { goToLine(line) }
     }
 
+    /// 所有书签行号（升序）
+    func bookmarkLines() -> [Int] {
+        var lines: [Int] = []
+        let total = lineCount
+        var line = 0
+        while line < total {
+            let found = Int(view.message(UInt32(SCI.MARKERNEXT), wParam: UInt(line), lParam: 1 << Self.bookmarkMarker))
+            if found < 0 || found >= total { break }
+            lines.append(found)
+            line = found + 1
+        }
+        return lines
+    }
+
+    /// 指定行文本（不含行尾换行）
+    func lineText(at line: Int) -> String {
+        let count = lineCount
+        guard line >= 0, line < count else { return "" }
+        let start = Int(view.message(UInt32(SCI.POSITIONFROMLINE), wParam: UInt(line), lParam: 0))
+        let end = Int(view.message(UInt32(SCI.GETLINEENDPOSITION), wParam: UInt(line), lParam: 0))
+        return textRange(from: start, to: end)
+    }
+
     // MARK: - 代码折叠
 
     /// 配置折叠边距：symbol 类型、marker 图标、点击切换
@@ -858,6 +881,35 @@ final class EditorView: NSObject {
     func goToLine(_ line: Int) {
         let docLine = max(0, min(line, lineCount - 1))
         _ = view.message(UInt32(SCI.GOTOLINE), wParam: UInt(docLine), lParam: 0)
+    }
+
+    // MARK: - 文本统计
+
+    /// 文档统计（字符/行/单词/选中）
+    struct TextStats {
+        let characters: Int      // 字符数（含换行）
+        let charactersNoSpaces: Int // 不含空白
+        let words: Int           // 单词数
+        let lines: Int           // 行数
+        let selectedCharacters: Int // 选中字符数
+        let fileSizeBytes: Int   // 文件字节数
+    }
+
+    /// 计算当前文档统计
+    func textStats() -> TextStats {
+        let full = text
+        let chars = full.count
+        let noSpaces = full.filter { !$0.isWhitespace }.count
+        // 单词：按空白分割（跳过空串）
+        let words = full.split(whereSeparator: { $0.isWhitespace }).count
+        let lines = lineCount
+        let selStart = Int(view.message(UInt32(SCI.GETSELECTIONSTART), wParam: 0, lParam: 0))
+        let selEnd = Int(view.message(UInt32(SCI.GETSELECTIONEND), wParam: 0, lParam: 0))
+        let selected = max(0, selEnd - selStart)
+        return TextStats(
+            characters: chars, charactersNoSpaces: noSpaces, words: words,
+            lines: lines, selectedCharacters: selected, fileSizeBytes: full.utf8.count
+        )
     }
 
     // MARK: - 行操作

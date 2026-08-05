@@ -14,7 +14,8 @@ final class MainWindowController: NSWindowController {
     private let outerSplitView = NSSplitView()
     private let fileTreeVC = FileTreeViewController()
     private let outlineVC = OutlineViewController()
-    private let sidebarSegmented = NSSegmentedControl(labels: ["文件", "大纲"], trackingMode: .selectOne, target: nil, action: nil)
+    private let bookmarkVC = BookmarkViewController()
+    private let sidebarSegmented = NSSegmentedControl(labels: ["文件", "大纲", "书签"], trackingMode: .selectOne, target: nil, action: nil)
     private let sidebarContainer = NSView()
 
     // 示例插件（验证协议）
@@ -68,6 +69,7 @@ final class MainWindowController: NSWindowController {
     private var viewMenu: NSMenu!
     private var pluginMenu: NSMenu!
     private var goMenu: NSMenu!
+    private var toolMenu: NSMenu!
 
     // MARK: - 最近关闭标签
 
@@ -294,6 +296,16 @@ final class MainWindowController: NSWindowController {
         outlineView.translatesAutoresizingMaskIntoConstraints = false
         outlineView.isHidden = true
 
+        // 书签面板（侧栏「书签」段）
+        bookmarkVC.onJump = { [weak self] line in
+            guard let self = self, let tab = self.currentTab else { return }
+            tab.editor.goToLine(line)
+            tab.editor.view.window?.makeFirstResponder(tab.editor.view)
+        }
+        let bookmarkView = bookmarkVC.view
+        bookmarkView.translatesAutoresizingMaskIntoConstraints = false
+        bookmarkView.isHidden = true
+
         // 侧栏容器：分段控件 + 内容（初始隐藏，打开目录/大纲时显示）
         sidebarContainer.isHidden = true
         sidebarSegmented.selectedSegment = 0
@@ -306,6 +318,7 @@ final class MainWindowController: NSWindowController {
         sidebarContainer.addSubview(sidebarSegmented)
         sidebarContainer.addSubview(fileTreeView)
         sidebarContainer.addSubview(outlineView)
+        sidebarContainer.addSubview(bookmarkView)
         NSLayoutConstraint.activate([
             sidebarSegmented.leadingAnchor.constraint(equalTo: sidebarContainer.leadingAnchor, constant: 4),
             sidebarSegmented.trailingAnchor.constraint(equalTo: sidebarContainer.trailingAnchor, constant: -4),
@@ -318,6 +331,10 @@ final class MainWindowController: NSWindowController {
             outlineView.trailingAnchor.constraint(equalTo: sidebarContainer.trailingAnchor),
             outlineView.topAnchor.constraint(equalTo: sidebarSegmented.bottomAnchor, constant: 4),
             outlineView.bottomAnchor.constraint(equalTo: sidebarContainer.bottomAnchor),
+            bookmarkView.leadingAnchor.constraint(equalTo: sidebarContainer.leadingAnchor),
+            bookmarkView.trailingAnchor.constraint(equalTo: sidebarContainer.trailingAnchor),
+            bookmarkView.topAnchor.constraint(equalTo: sidebarSegmented.bottomAnchor, constant: 4),
+            bookmarkView.bottomAnchor.constraint(equalTo: sidebarContainer.bottomAnchor),
         ])
         sidebarContainer.widthAnchor.constraint(equalToConstant: 220).isActive = true
 
@@ -765,11 +782,12 @@ final class MainWindowController: NSWindowController {
         }
     }
 
-    // MARK: - 侧栏（文件树 / 大纲）
+    // MARK: - 侧栏（文件树 / 大纲 / 书签）
 
     private enum SidebarTab: Int {
         case file = 0
         case outline = 1
+        case bookmarks = 2
     }
 
     /// 显示侧栏并切换到指定标签
@@ -778,6 +796,7 @@ final class MainWindowController: NSWindowController {
         sidebarSegmented.selectedSegment = tab.rawValue
         fileTreeVC.view.isHidden = tab != .file
         outlineVC.view.isHidden = tab != .outline
+        bookmarkVC.view.isHidden = tab != .bookmarks
     }
 
     @objc private func sidebarSegmentChanged(_ sender: NSSegmentedControl) {
@@ -785,7 +804,9 @@ final class MainWindowController: NSWindowController {
         sidebarContainer.isHidden = false
         fileTreeVC.view.isHidden = tab != .file
         outlineVC.view.isHidden = tab != .outline
+        bookmarkVC.view.isHidden = tab != .bookmarks
         if tab == .outline { refreshOutline() }
+        if tab == .bookmarks { refreshBookmarks() }
     }
 
     /// 刷新当前文档的大纲（标签切换/光标移动时调用）
@@ -796,6 +817,20 @@ final class MainWindowController: NSWindowController {
         }
         let items = OutlineParser.parse(tab.editor.text, lexer: tab.document.lexerName)
         outlineVC.update(items: items)
+    }
+
+    /// 刷新当前文档的书签列表
+    func refreshBookmarks() {
+        guard let tab = currentTab else {
+            bookmarkVC.update(items: [])
+            return
+        }
+        let lines = tab.editor.bookmarkLines()
+        let items = lines.map { line -> (line: Int, text: String) in
+            let text = tab.editor.lineText(at: line)
+            return (line, text)
+        }
+        bookmarkVC.update(items: items)
     }
 
     // MARK: - 状态栏
@@ -892,6 +927,7 @@ final class MainWindowController: NSWindowController {
         fileMenu = NSMenu(title: "文件")
         fileItem.submenu = fileMenu
         menuItem(fileMenu, "新建", #selector(menuNewTab(_:)), "n")
+        menuItem(fileMenu, "新窗口", #selector(menuNewWindow(_:)), "N")
         menuItem(fileMenu, "打开…", #selector(menuOpen(_:)), "o")
         menuItem(fileMenu, "打开文件夹…", #selector(menuOpenFolder(_:)), "O")
         // 最近文件子菜单（动态刷新）
@@ -1055,6 +1091,13 @@ final class MainWindowController: NSWindowController {
         goItem.submenu = goMenu
         menuItem(goMenu, "转到行…", #selector(menuGoToLine(_:)), "l")
 
+        // 工具菜单（文本统计等）
+        let toolItem = NSMenuItem()
+        mainMenu.addItem(toolItem)
+        toolMenu = NSMenu(title: "工具")
+        toolItem.submenu = toolMenu
+        menuItem(toolMenu, "文本统计…", #selector(menuTextStats(_:)), "")
+
         // 窗口菜单（必须，否则窗口关闭/最小化快捷键异常）
         let winItem = NSMenuItem()
         mainMenu.addItem(winItem)
@@ -1070,6 +1113,7 @@ final class MainWindowController: NSWindowController {
         if let e = editMenu { inWindowMenus.append(("编辑", e)) }
         if let v = viewMenu { inWindowMenus.append(("视图", v)) }
         if let g = goMenu { inWindowMenus.append(("转到", g)) }
+        if let t = toolMenu { inWindowMenus.append(("工具", t)) }
         if let p = pluginMenu { inWindowMenus.append(("插件", p)) }
         inWindowMenuBar.setMenus(inWindowMenus)
     }
@@ -1077,6 +1121,9 @@ final class MainWindowController: NSWindowController {
     // MARK: - 菜单动作
 
     @objc func menuNewTab(_ sender: Any?) { newTab() }
+    @objc func menuNewWindow(_ sender: Any?) {
+        (NSApp.delegate as? AppDelegate)?.newWindow()
+    }
     @objc func menuOpen(_ sender: Any?) { openDocument() }
     @objc func menuSave(_ sender: Any?) {
         try? saveCurrentDocument()
@@ -1308,15 +1355,36 @@ final class MainWindowController: NSWindowController {
         guard let tab = currentTab else { return }
         let alert = NSAlert()
         alert.messageText = "转到行"
-        alert.addButton(withTitle: "确定")
+        alert.addButton(withTitle: "转到")
         alert.addButton(withTitle: "取消")
-        let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 200, height: 24))
-        input.stringValue = "1"
-        alert.accessoryView = input
-        if alert.runModal() == .alertFirstButtonReturn, let n = Int(input.stringValue) {
-            tab.editor.goToLine(n - 1)
-            updateStatus()
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 180, height: 24))
+        field.placeholderString = "行号（1-\(tab.editor.lineCount)）"
+        alert.accessoryView = field
+        if alert.runModal() == .alertFirstButtonReturn {
+            let line = Int(field.stringValue.trimmingCharacters(in: .whitespaces)) ?? 0
+            tab.editor.goToLine(line - 1)
         }
+    }
+
+    // MARK: - 工具动作
+
+    @objc func menuTextStats(_ sender: Any?) {
+        guard let tab = currentTab else { return }
+        let s = tab.editor.textStats()
+        let kb = Double(s.fileSizeBytes) / 1024.0
+        let msg = """
+        字符数：\(s.characters)
+        不含空白：\(s.charactersNoSpaces)
+        单词数：\(s.words)
+        行数：\(s.lines)
+        选中字符：\(s.selectedCharacters)
+        文件大小：\(kb < 1 ? "\(s.fileSizeBytes) B" : String(format: "%.1f KB", kb))
+        """
+        let alert = NSAlert()
+        alert.messageText = "文本统计 — \(tab.document.displayTitle)"
+        alert.informativeText = msg
+        alert.addButton(withTitle: "好")
+        alert.runModal()
     }
 }
 
