@@ -14,7 +14,6 @@ probe:
     - uname -a
     - sw_vers || true
     - echo "=== runner platform: $(uname -s) ==="
-  tags: []
 
 # 编译（需 macOS：SDKROOT/CommandLineTools）
 build:
@@ -27,7 +26,6 @@ build:
     paths:
       - build/Release/
     expire_in: 1 week
-  tags: []
 
 # 全量回归测试
 test:
@@ -37,8 +35,5 @@ test:
     - bash scripts/run_all_tests.sh
   artifacts:
     when: always
-    reports:
-      junit: []   # 预留：测试脚本输出改为 junit 后可上报
     paths:
       - /tmp/run_*.log
-  tags: []
