@@ -173,6 +173,7 @@ final class EditorPane: NSView {
         activeIndex = idx
         attachActiveView()
         refreshTabBar()
+        tabBar.ensureTabVisible(index: idx)   // 激活标签滚动到可视区
         return true
     }
 
@@ -183,6 +184,7 @@ final class EditorPane: NSView {
         activeIndex = idx
         attachActiveView()
         refreshTabBar()
+        tabBar.ensureTabVisible(index: idx)   // 激活标签滚动到可视区
         onTabChange?(self)
     }
 
