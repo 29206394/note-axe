@@ -35,7 +35,7 @@ open build/Release/NppX.app
 ### P1 — 编辑体验
 
 - 查找/替换核心 bug 修复 + 替换框 UI
-- 编码感知的文档读写（BOM + 系统 API 检测）
+- 编码感知的文档读写（BOM + 系统 API 检测，P5 增加 GBK 中文编码）
 - 外部修改检测（FileWatcher 自动感知文件变更）
 - 多视图分屏（垂直分屏 / 取消分屏）
 - lexer 双重释放崩溃修复
@@ -66,6 +66,21 @@ open build/Release/NppX.app
 - 查找升级：大小写/全字/正则选项 + 标记所有匹配（高亮/一键清除）
 - 窗口管理：最近文件（上限 10，动态菜单）、关闭全部、保存全部
 
+### P5 — 生产力工具
+
+- **在文件中查找/替换**：递归多文件搜索（大小写/全字/正则），结果面板双击跳转；批量替换带确认与统计
+- **字体管理**：系统字体面板 → 窗口内字体对话框（字体/字号下拉 + 实时预览），UserDefaults 持久化
+- **窗口内菜单栏**（Windows 风格）：文件/编辑/视图/转到/插件，与系统菜单共享实例
+- **标签增强**：右键菜单（固定/关闭其他/关闭左侧/复制路径）、标签固定（pin，关闭保护）、重开已关闭标签（⌃⇧T）
+- **自动完成**：9 种语言关键字 + 文档标识符，输入 ≥2 字符弹出（Enter/Tab 完成，Esc 取消）
+- **写代码体验**：自动缩进（回车对齐上一行）、Tab 宽度设置（2/4/8）+ Tab 转空格、缩进指南线、括号自动配对（([{ → )]}）
+- **显示辅助**：空白字符显示、自动换行（SC_WRAP_WORD）、保存时修剪行尾空白
+- **行排序**：升序/降序/去重（支持选区）
+- **列编辑**：⌥(Option)+拖拽矩形选择（Scintilla 原生）
+- **注释切换**：⌘/ 按语言自动识别前缀（// # -- 等），选区多行逐行切换
+- **GBK 中文编码**：自动检测/读取/写入（UTF-8 解码失败时回退探测）
+- **函数列表大纲**：侧栏「文件 | 大纲」分段切换，8 类语言函数/类提取，点击跳转
+
 ## 关键机制
 
 - **SCI 消息**：826 个常量由 `gen_scintilla_constants.py` 从 Scintilla.h 自动生成（单一真源，禁止手抄）
@@ -74,24 +89,46 @@ open build/Release/NppX.app
 
 ## 测试
 
-仓库根目录的离屏测试（无 UI，直接编译运行）：
+仓库根目录的离屏测试（无 UI，直接编译运行），共 21 套件：
+
+**内核/标签栏**
+- `smoke_test.cpp`：C++ 内核冒烟（clang++ 链接 libLexilla.a）
+- `tabbar_test.swift` / `tabbar_overflow_test.swift`：自绘标签栏交互/溢出滚动
+- `pin_test.swift`：标签固定（pin）宽度/绘制
+- `tabmenu_test.swift`：标签右键菜单动作逻辑
+
+**编辑核心（Scintilla 全量编译，需内核静态库）**
+- `edit_test.swift`（12）：括号匹配/行操作/EOL
+- `bookmark_test.swift`（10）：书签/多光标
+- `find_test.swift`（11）：查找 flags/标记
+- `indent_test.swift`（8）：自动缩进/括号配对/Tab 设置
+- `ws_test.swift`（7）：空白显示/行尾修剪
+- `sort_test.swift`（5）：行排序
+- `column_test.swift`（4）：矩形列编辑
+- `wrap_comment_test.swift`（10）：自动换行/注释切换
+
+**窗口/文件/功能模块**
+- `window_test.swift`（7）：最近文件逻辑
+- `filesearch_test.swift`（10）：在文件中查找
+- `freplace_test.swift`（11）：在文件中替换
+- `reopen_test.swift`（9）：重开已关闭标签
+- `font_test.swift`（10）：字体管理
+- `autoc_test.swift`（16）：自动完成
+- `outline_test.swift`（13）：函数列表大纲
+- `gbk_test.swift`（8）：GBK 编码
+
+各套件编译命令见文件头部注释。Scintilla 类测试统一前缀：
 
 ```bash
-clang++ -o /tmp/smoke_test smoke_test.cpp && /tmp/smoke_test          # C++ 内核冒烟
-python3 smoke_test.py                                                  # Python 冒烟
-swiftc -o /tmp/tabbar_test tabbar_test.swift app/Sources/TabBarView.swift && /tmp/tabbar_test  # 标签栏
-swiftc -o /tmp/tabbar_overflow_test tabbar_overflow_test.swift app/Sources/TabBarView.swift app/Sources/ThemeManager.swift && /tmp/tabbar_overflow_test  # 溢出滚动
+swiftc -o /tmp/xxx_test xxx_test.swift app/Sources/EditorView.swift \
+  app/Sources/ScintillaConstants.swift app/Sources/ThemeManager.swift \
+  app/Sources/ZoomableScintillaView.swift app/Sources/FontManager.swift \
+  app/Sources/AutoCompleteManager.swift -import-objc-header app/Bridging/NppX-Bridging-Header.h \
+  -Iscintilla/include -Iscintilla/src -Iscintilla/cocoa \
+  -Ilexilla/include -Ilexilla/src -Ilexilla/lexlib \
+  build/Release/app/NppLexerBridge.o build/Release/libScintilla.a build/Release/libLexilla.a \
+  -lc++ -framework Cocoa -framework QuartzCore
 ```
-
-- `smoke_test.cpp` / `smoke_test.py`：内核冒烟
-- `search_test.mm`：查找替换
-- `macro_test.mm`：宏录制/回放
-- `tabbar_test.swift`：自绘标签栏交互
-- `tabbar_overflow_test.swift`：标签栏溢出滚动
-- `edit_test.swift`：括号匹配/行操作/EOL（P4-A）
-- `bookmark_test.swift`：书签/多光标（P4-C）
-- `find_test.swift`：查找 flags/标记（P4-B）
-- `window_test.swift`：最近文件逻辑（P4-D）
 
 ## 许可证
 
