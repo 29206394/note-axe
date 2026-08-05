@@ -800,7 +800,7 @@ final class MainWindowController: NSWindowController {
         menuItem(editMenu, "停止录制宏", #selector(menuStopMacro(_:)), "")
         menuItem(editMenu, "回放宏", #selector(menuPlaybackMacro(_:)), "")
 
-        // 视图菜单（分屏 + 主题）
+        // 视图菜单（分屏 + 主题 + 字体）
         let viewItem = NSMenuItem()
         mainMenu.addItem(viewItem)
         let viewMenu = NSMenu(title: "视图")
@@ -808,7 +808,9 @@ final class MainWindowController: NSWindowController {
         menuItem(viewMenu, "垂直分屏", #selector(menuSplitVertical(_:)), "")
         menuItem(viewMenu, "取消分屏", #selector(menuUnsplit(_:)), "")
         viewMenu.addItem(.separator())
-        menuItem(viewMenu, "切换主题（亮色/暗色）", #selector(menuToggleTheme(_:)), "")
+        menuItem(viewMenu, "切换主题", #selector(menuToggleTheme(_:)), "")
+        menuItem(viewMenu, "字体…", #selector(menuFont(_:)), "")
+        viewMenu.addItem(.separator())
 
         // 插件菜单
         let pluginItem = NSMenuItem()
@@ -921,6 +923,24 @@ final class MainWindowController: NSWindowController {
 
     @objc func menuToggleTheme(_ sender: Any?) {
         ThemeManager.shared.toggle()
+        refreshStatusBar()
+    }
+
+    // MARK: - 字体
+
+    /// 打开系统字体面板（⌘T），选择后应用到所有编辑器并持久化
+    @objc func menuFont(_ sender: Any?) {
+        let fm = NSFontManager.shared
+        fm.target = self
+        fm.action = #selector(changeFontAction(_:))
+        fm.setSelectedFont(FontManager.shared.currentFont, isMultiple: false)
+        fm.orderFrontFontPanel(nil)
+    }
+
+    /// 字体面板回调
+    @objc func changeFontAction(_ sender: NSFontManager) {
+        let newFont = sender.convert(FontManager.shared.currentFont)
+        FontManager.shared.setFont(newFont)
         refreshStatusBar()
     }
 
