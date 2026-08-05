@@ -43,6 +43,7 @@ final class TabBarView: NSView {
     private var hoverCloseID: Int?          // 当前 hover 的 ×
     private var dragStartLocation: NSPoint?
     private var dragFromIndex: Int?
+    private var draggedOut = false   // 拖出窗口边界标记（mouseUp 判定 detach）
     private var dragTargetIndex: Int?
 
     // 布局常量
@@ -131,6 +132,25 @@ final class TabBarView: NSView {
     /// 按步长滚动（direction: -1 左 / 1 右）
     func scrollByStep(_ direction: Int) {
         contentOffsetX += CGFloat(direction) * scrollStep
+        clampScrollOffset()
+        needsDisplay = true
+    }
+
+    /// 滚动使指定标签可见（激活/切换时调用，避免标签藏在可视区外）
+    /// 注：tabFrames() 的 x 已含 -contentOffsetX 偏移，修正量需换算回原始坐标
+    func ensureTabVisible(index: Int) {
+        guard isOverflowing, index >= 0, index < items.count else { return }
+        let frames = tabFrames()
+        guard index < frames.count else { return }
+        let frame = frames[index]
+        let visibleWidth = bounds.width
+        if frame.minX < 0 {
+            // 标签在左侧可视区外 → 增大 offset（frame.minX + offset = 原始 x ≥ 0）
+            contentOffsetX = max(0, contentOffsetX + frame.minX)
+        } else if frame.maxX > visibleWidth {
+            // 标签在右侧可视区外 → 增大 offset 使 maxX 落回可视区
+            contentOffsetX = min(maxScrollX, contentOffsetX + (frame.maxX - visibleWidth))
+        }
         clampScrollOffset()
         needsDisplay = true
     }
@@ -407,14 +427,13 @@ final class TabBarView: NSView {
         guard let from = dragFromIndex, from < items.count else { return }
         let point = convert(event.locationInWindow, from: nil)
 
-        // 拖出窗口边界 → 触发独立窗口（只触发一次）
+        // 拖出窗口边界 → 标记拖出（不立即 detach，等 mouseUp 判定）
         if let w = window, !w.frame.contains(event.locationInWindow) {
-            dragFromIndex = nil
-            dragTargetIndex = nil
-            dragStartLocation = nil
-            onDetachTab?(from)
+            draggedOut = true
             return
         }
+        // 回到窗口内 → 取消拖出标记（拖回合并）
+        draggedOut = false
 
         let frames = tabFrames()
         // 找距离拖拽点最近的标签（稳健：避免中点相等/边界不命中）
@@ -435,6 +454,11 @@ final class TabBarView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        // 拖出判定：标记拖出且松开时仍在窗口外 → 触发独立窗口
+        if draggedOut, let from = dragFromIndex, from < items.count {
+            onDetachTab?(from)
+        }
+        draggedOut = false
         dragFromIndex = nil
         dragTargetIndex = nil
         dragStartLocation = nil
