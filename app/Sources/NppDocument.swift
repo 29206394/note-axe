@@ -20,6 +20,7 @@ final class NppDocument {
         case utf8BOM         // UTF-8 with BOM
         case utf16LE         // UTF-16 Little Endian
         case utf16BE         // UTF-16 Big Endian
+        case gbk             // GBK/GB2312（中文编码）
         case other(UInt)     // 其他 String.Encoding rawValue
 
         var displayName: String {
@@ -28,6 +29,7 @@ final class NppDocument {
             case .utf8BOM: return "UTF-8-BOM"
             case .utf16LE: return "UTF-16 LE"
             case .utf16BE: return "UTF-16 BE"
+            case .gbk: return "GBK"
             case .other(let raw): return "Enc(0x\(String(raw, radix: 16)))"
             }
         }
@@ -67,9 +69,17 @@ final class NppDocument {
         return nil
     }
 
-    /// 完整编码检测：BOM → 系统 API
+    /// 完整编码检测：BOM → GBK 探测 → 系统 API
     static func detectEncoding(_ data: Data) -> FileEncoding {
         if let bom = detectEncodingFromBOM(data) { return bom }
+
+        // GBK/GB2312 探测：UTF-8 解码失败但 GBK 成功 → GBK
+        // （中文老文件常见；系统 API 常把 GBK 误判为 ISO-Latin1）
+        if let gbkEncoding = Self.gbkNSStringEncoding,
+           String(data: data, encoding: .utf8) == nil,
+           String(data: data, encoding: String.Encoding(rawValue: gbkEncoding)) != nil {
+            return .gbk
+        }
 
         // 无 BOM：用系统 API
         var converted: NSString?
@@ -83,10 +93,20 @@ final class NppDocument {
         ], convertedString: &converted, usedLossyConversion: &usedLossy)
 
         if enc != 0 && !usedLossy.boolValue {
+            // 系统 API 返回 UTF-8 rawValue 时归一到 .utf8（避免显示 Enc(0x4)）
+            if enc == String.Encoding.utf8.rawValue {
+                return .utf8
+            }
             return .other(enc)
         }
         return .utf8 // 默认
     }
+
+    /// GBK 的 NSStringEncoding 值（CFString 桥接）
+    static let gbkNSStringEncoding: UInt? = {
+        let cfEnc = CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)
+        return UInt(CFStringConvertEncodingToNSStringEncoding(cfEnc))
+    }()
 
     // MARK: - 文件 IO（编码感知）
 
@@ -116,6 +136,11 @@ final class NppDocument {
             return String(data: body, encoding: .utf16BigEndian) ?? ""
         case .utf8:
             return String(data: data, encoding: .utf8) ?? ""
+        case .gbk:
+            if let gbk = NppDocument.gbkNSStringEncoding {
+                return String(data: data, encoding: String.Encoding(rawValue: gbk)) ?? ""
+            }
+            return ""
         case .other(let raw):
             return String(data: data, encoding: String.Encoding(rawValue: raw)) ?? ""
         }
@@ -139,6 +164,12 @@ final class NppDocument {
             data.append(text.data(using: .utf16BigEndian) ?? Data())
         case .utf8:
             data.append(text.data(using: .utf8) ?? Data())
+        case .gbk:
+            if let gbk = NppDocument.gbkNSStringEncoding {
+                data.append(text.data(using: String.Encoding(rawValue: gbk)) ?? Data())
+            } else {
+                data.append(text.data(using: .utf8) ?? Data())
+            }
         case .other(let raw):
             // 回退到 UTF-8（其他编码不可逆编码风险大）
             data.append(text.data(using: .utf8) ?? Data())
