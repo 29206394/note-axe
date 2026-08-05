@@ -64,6 +64,17 @@ final class EditorPane: NSView {
         tabBar.onReorder = { [weak self] from, to in
             self?.reorderTabs(from: from, to: to)
         }
+        tabBar.onDetachTab = { [weak self] id in
+            guard let self = self, let idx = self.indexOf(id: id), idx < self.tabs.count else { return }
+            let url = self.tabs[idx].document.url
+            // 从当前 pane 移除（不提示保存——文件本身未变，仅视图移动）
+            if self.tabs[idx].document.status == .saved || self.tabs[idx].document.status == .newUntitled {
+                self.onTabDetach?(url)
+                _ = self.closeTab(at: idx)
+            } else {
+                NSSound.beep() // 有未保存修改：先保存再拖出
+            }
+        }
         tabBar.onTogglePin = { [weak self] id in
             self?.togglePin(id: id)
         }
@@ -94,6 +105,8 @@ final class EditorPane: NSView {
 
     /// 标签关闭回调（URL 传给窗口层，供「重开已关闭标签」）
     var onTabClosed: ((URL?) -> Void)?
+    /// 标签拖出回调（URL 传给窗口层，供「独立窗口」）
+    var onTabDetach: ((URL?) -> Void)?
 
     /// 切换标签固定状态（右键触发）
     private func togglePin(id: Int) {

@@ -32,6 +32,7 @@ final class TabBarView: NSView {
     var onClose: ((Int) -> Void)?           // 关闭标签（×/中键）
     var onNewTab: (() -> Void)?             // 点 + 新建
     var onReorder: ((Int, Int) -> Void)?    // 拖拽排序（from, to）
+    var onDetachTab: ((Int) -> Void)?       // 拖出窗口（id）→ 独立窗口
     var onTogglePin: ((Int) -> Void)?       // 右键切换固定
     var onContextAction: ((Int, TabContextAction) -> Void)? // 右键菜单动作
 
@@ -405,6 +406,16 @@ final class TabBarView: NSView {
     override func mouseDragged(with event: NSEvent) {
         guard let from = dragFromIndex, from < items.count else { return }
         let point = convert(event.locationInWindow, from: nil)
+
+        // 拖出窗口边界 → 触发独立窗口（只触发一次）
+        if let w = window, !w.frame.contains(event.locationInWindow) {
+            dragFromIndex = nil
+            dragTargetIndex = nil
+            dragStartLocation = nil
+            onDetachTab?(from)
+            return
+        }
+
         let frames = tabFrames()
         // 找距离拖拽点最近的标签（稳健：避免中点相等/边界不命中）
         var target = from

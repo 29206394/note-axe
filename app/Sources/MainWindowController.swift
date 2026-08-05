@@ -447,6 +447,16 @@ final class MainWindowController: NSWindowController {
         pane.onTabClosed = { [weak self] url in
             self?.recordClosedTab(url)
         }
+        pane.onTabDetach = { [weak self] url in
+            guard let url = url else {
+                NSSound.beep()
+                return
+            }
+            // 新窗口打开该文件
+            (NSApp.delegate as? AppDelegate)?.newWindow()
+            let windows = (NSApp.delegate as? AppDelegate)?.windows ?? []
+            windows.last?.newTab(url: url)
+        }
         splitView.addArrangedSubview(pane)
         // 显式约束：pane 撑满 splitView 宽度（addArrangedSubview 单 pane 时宽度会异常）
         NSLayoutConstraint.activate([
@@ -946,6 +956,8 @@ final class MainWindowController: NSWindowController {
         reopenItem.target = self
         reopenItem.keyEquivalentModifierMask = [.control, .shift]
         fileMenu.addItem(reopenItem)
+        fileMenu.addItem(.separator())
+        menuItem(fileMenu, "打印…", #selector(menuPrint(_:)), "p")
 
         // 编辑菜单
         let editItem = NSMenuItem()
@@ -1367,6 +1379,20 @@ final class MainWindowController: NSWindowController {
     }
 
     // MARK: - 工具动作
+
+    @objc func menuPrint(_ sender: Any?) {
+        guard let tab = currentTab else { return }
+        // Scintilla 无打印支持 → 用临时 NSTextView 渲染（等宽字体 + 文档内容）打印
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 600, height: 800))
+        textView.string = tab.editor.text
+        textView.font = FontManager.shared.currentFont
+        let printInfo = NSPrintInfo.shared
+        printInfo.orientation = .portrait
+        printInfo.horizontalPagination = .fit
+        let operation = NSPrintOperation(view: textView, printInfo: printInfo)
+        operation.showsPrintPanel = true
+        operation.run()
+    }
 
     @objc func menuTextStats(_ sender: Any?) {
         guard let tab = currentTab else { return }
