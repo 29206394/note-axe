@@ -8,6 +8,7 @@ stages:
 
 pure-logic-tests:
   stage: test
-  tags: [linux]
+  # ⚠️ 待配置：runner 的 tag（当前 2 个 instance runner tag 不可见，job 无法领取）
+  # 有权限后在 CI/CD → Runners 查看 tag 填入，或在 runner 设置勾选「运行未打标签的作业」
   script:
     - bash scripts/ci_pure_tests.sh
