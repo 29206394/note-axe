@@ -31,6 +31,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         true
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        // 正常退出 → 清理崩溃快照（下次启动不再提示恢复）
+        CrashSnapshot.shared.clear()
+    }
+
     func application(_ application: NSApplication, open urls: [URL]) {
         // 处理打开文件事件（Finder 双击/拖入/打开方式）
         if let wc = mainWindow {
@@ -48,13 +53,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// 新建独立窗口（⌘⇧N）
-    func newWindow() {
+    /// 新建独立窗口（⌘⇧N），返回窗口控制器
+    @discardableResult
+    func newWindow() -> MainWindowController {
         let wc = MainWindowController()
         windows.append(wc)
         if mainWindow == nil { mainWindow = wc }
         wc.showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
+        return wc
     }
 }
 

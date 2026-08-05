@@ -42,6 +42,7 @@ swiftc -O \
     app/Sources/UI/TabBarView.swift \
     app/Sources/Core/FileWatcher.swift \
     app/Sources/Core/SessionStore.swift \
+    app/Sources/Core/CrashSnapshot.swift \
     app/Sources/Core/MacroManager.swift \
     app/Sources/Plugin/NppXPluginProtocol.swift \
     app/Sources/Plugin/SamplePlugins.swift \
