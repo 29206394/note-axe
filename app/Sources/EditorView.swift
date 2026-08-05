@@ -557,6 +557,134 @@ final class EditorView: NSObject {
         return s
     }
 
+    // MARK: - 空白显示 / 行尾修剪
+
+    /// 显示空白字符（空格/制表符可见化）
+    /// visible: true = SCWS_VISIBLEALWAYS(1)，false = SCWS_INVISIBLE(0)
+    func setWhitespaceVisible(_ visible: Bool) {
+        _ = view.message(UInt32(SCI.SETVIEWWS), wParam: visible ? 1 : 0, lParam: 0)
+    }
+
+    /// 修剪所有行的行尾空白（空格/Tab），返回是否发生修改
+    @discardableResult
+    func trimTrailingWhitespace() -> Bool {
+        let original = text
+        guard !original.isEmpty else { return false }
+        // 逐行去掉行尾空格/Tab（保留换行）
+        var trimmed = false
+        var result = ""
+        // 按 \n 分割（保留 \r 在行内容里，统一按行尾空白修剪）
+        let parts = original.components(separatedBy: "\n")
+        for (i, line) in parts.enumerated() {
+            var l = line
+            // 去掉行尾 \r（CRLF）后修剪空白，再补回 \r
+            let hasCR = l.hasSuffix("\r")
+            if hasCR { l.removeLast() }
+            while l.hasSuffix(" ") || l.hasSuffix("\t") {
+                l.removeLast()
+                trimmed = true
+            }
+            // 最后一段（split 尾部的空串）不补换行
+            let isLast = i == parts.count - 1
+            result += (hasCR ? l + "\r" : l) + (isLast ? "" : "\n")
+        }
+        if trimmed {
+            text = result
+        }
+        return trimmed
+    }
+
+    // MARK: - 行排序
+
+    /// 排序当前选区行（无选区则全部行）
+    /// - Parameters:
+    ///   - ascending: true 升序 / false 降序
+    ///   - removeDuplicates: 是否去重（保留首次出现）
+    /// - Returns: 排序后是否发生修改
+    @discardableResult
+    func sortLines(ascending: Bool, removeDuplicates: Bool = false) -> Bool {
+        let selStart = Int(view.message(UInt32(SCI.GETSELECTIONSTART), wParam: 0, lParam: 0))
+        let selEnd = Int(view.message(UInt32(SCI.GETSELECTIONEND), wParam: 0, lParam: 0))
+        let hasSelection = selEnd > selStart
+
+        let startLine: Int
+        var endLine: Int
+        if hasSelection {
+            startLine = Int(view.message(UInt32(SCI.LINEFROMPOSITION), wParam: UInt(selStart), lParam: 0))
+            endLine = Int(view.message(UInt32(SCI.LINEFROMPOSITION), wParam: UInt(selEnd), lParam: 0))
+        } else {
+            startLine = 0
+            endLine = Int(view.message(UInt32(SCI.GETLINECOUNT), wParam: 0, lParam: 0)) - 1
+            // 文档以换行结尾时 GETLINECOUNT 含末尾空行，排序范围排除它
+            let docLen = length
+            if docLen > 0 {
+                let lastChar = Character(UnicodeScalar(UInt8(truncatingIfNeeded: view.message(UInt32(SCI.GETCHARAT), wParam: UInt(docLen - 1), lParam: 0))))
+                if (lastChar == "\n" || lastChar == "\r") && endLine > 0 {
+                    endLine -= 1
+                }
+            }
+        }
+        guard endLine > startLine else { return false }
+
+        // 取行文本（不含行尾换行）
+        func lineText(_ line: Int) -> String {
+            let start = Int(view.message(UInt32(SCI.POSITIONFROMLINE), wParam: UInt(line), lParam: 0))
+            let end = Int(view.message(UInt32(SCI.GETLINEENDPOSITION), wParam: UInt(line), lParam: 0))
+            return textRange(from: start, to: end)
+        }
+
+        var lines = (startLine...endLine).map { lineText($0) }
+        var changed = false
+
+        if removeDuplicates {
+            var seen = Set<String>()
+            var unique: [String] = []
+            for l in lines where seen.insert(l).inserted {
+                unique.append(l)
+            }
+            changed = unique.count != lines.count
+            lines = unique
+        }
+
+        // 排序（忽略大小写）
+        let sorted = lines.sorted { $0.localizedCaseInsensitiveCompare($1) == (ascending ? .orderedAscending : .orderedDescending) }
+        if !changed {
+            changed = sorted != lines
+        }
+
+        guard changed else { return false }
+
+        // 替换行区域（保留原行结束符）
+        let startPos = Int(view.message(UInt32(SCI.POSITIONFROMLINE), wParam: UInt(startLine), lParam: 0))
+        // 若结束行是文档最后一行且无换行，行尾即结束；否则包含其换行
+        let fullEnd = Int(view.message(UInt32(SCI.GETLINEENDPOSITION), wParam: UInt(endLine), lParam: 0))
+        var replaceEnd = fullEnd
+        let docLen = length
+        if replaceEnd < docLen {
+            // 包含行尾换行符
+            let ch = Character(UnicodeScalar(UInt8(truncatingIfNeeded: view.message(UInt32(SCI.GETCHARAT), wParam: UInt(replaceEnd), lParam: 0))))
+            if ch == "\n" || ch == "\r" {
+                if ch == "\r" && replaceEnd + 1 < docLen {
+                    let next = Character(UnicodeScalar(UInt8(truncatingIfNeeded: view.message(UInt32(SCI.GETCHARAT), wParam: UInt(replaceEnd + 1), lParam: 0))))
+                    if next == "\n" { replaceEnd += 1 }
+                }
+                replaceEnd += 1
+            }
+        }
+        // 用 EOL 模式统一拼回
+        let eol: String = eolModeName == "Windows (CRLF)" ? "\r\n" : (eolModeName == "Mac (CR)" ? "\r" : "\n")
+        let newBlock = sorted.joined(separator: eol) + eol
+        let prevSel = (selStart, selEnd)
+        _ = view.message(UInt32(SCI.SETSEL), wParam: UInt(startPos), lParam: replaceEnd)
+        let blockBytes = Array(newBlock.utf8)
+        blockBytes.withUnsafeBufferPointer { buf in
+            _ = view.message(UInt32(SCI.REPLACESEL), wParam: 0, lParam: Int(bitPattern: buf.baseAddress!))
+        }
+        // 恢复选区
+        _ = view.message(UInt32(SCI.SETSEL), wParam: UInt(prevSel.0), lParam: prevSel.1)
+        return true
+    }
+
     // MARK: - 自动完成
 
     /// 配置自动完成列表行为

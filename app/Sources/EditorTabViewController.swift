@@ -111,6 +111,10 @@ final class EditorTabViewController: NSViewController {
 
     func save() throws {
         if document.hasFile {
+            // 保存前修剪行尾空白（开关默认关）
+            if UserDefaults.standard.bool(forKey: "nppx.trimTrailingWS") {
+                editor.trimTrailingWhitespace()
+            }
             // 自身写入会触发 watcher，先暂停再写（写后重启）
             fileWatcher?.stop()
             try document.writeContents(editor.text)
@@ -131,6 +135,9 @@ final class EditorTabViewController: NSViewController {
             editor.setLanguage(lexer)
         }
         title = document.displayTitle
+        if UserDefaults.standard.bool(forKey: "nppx.trimTrailingWS") {
+            editor.trimTrailingWhitespace()
+        }
         try document.writeContents(editor.text)
         editor.markSaved()
         document.status = .saved
