@@ -113,6 +113,96 @@ enum FileSearcher {
         caseSensitive ? [.literal] : [.literal, .caseInsensitive]
     }
 
+    /// 在目录内批量替换，返回统计（替换的文件数、总处数）
+    /// 仅在包含命中的文件中替换；写回失败的文件跳过并计入失败数
+    /// - Returns: (replacedFiles, occurrences, failedFiles)
+    static func replaceAll(in root: URL, needle: String, replacement: String, flags: Int = 0, maxResults: Int = 500) -> (Int, Int, Int) {
+        guard !needle.isEmpty else { return (0, 0, 0) }
+        let results = search(root: root, needle: needle, flags: flags, maxResults: maxResults)
+        guard !results.isEmpty else { return (0, 0, 0) }
+
+        // 按文件分组
+        var filesByURL: [URL: [SearchResult]] = [:]
+        for r in results {
+            filesByURL[r.fileURL, default: []].append(r)
+        }
+
+        let isRegex = flags & 0x00200000 != 0
+        let caseSensitive = flags & 4 != 0
+        var regex: NSRegularExpression?
+        if isRegex {
+            regex = try? NSRegularExpression(pattern: needle, options: caseSensitive ? [] : [.caseInsensitive])
+        }
+
+        var replacedFiles = 0
+        var totalOccurrences = 0
+        var failedFiles = 0
+
+        for (url, hits) in filesByURL {
+            guard let data = try? Data(contentsOf: url),
+                  let content = String(data: data, encoding: .utf8) else {
+                failedFiles += 1
+                continue
+            }
+            let nsContent = content as NSString
+
+            // 行起始偏移表（matchRange 是行内范围，需转全文绝对范围）
+            var lineOffsets: [Int] = [0]
+            for i in 0..<nsContent.length {
+                if nsContent.character(at: i) == 10 { // \n
+                    lineOffsets.append(i + 1)
+                }
+            }
+
+            // 行内范围 → 全文绝对范围
+            func absoluteRange(_ hit: SearchResult) -> NSRange {
+                let lineIdx = max(0, min(hit.line - 1, lineOffsets.count - 1))
+                let lineStart = lineOffsets[lineIdx]
+                return NSRange(location: lineStart + hit.matchRange.location, length: hit.matchRange.length)
+            }
+
+            let newContent: String
+            if isRegex, let re = regex {
+                // 正则：整文件做全局替换（近似；跨行场景由正则自行处理）
+                newContent = re.stringByReplacingMatches(
+                    in: content, options: [], range: NSRange(location: 0, length: nsContent.length),
+                    withTemplate: replacement
+                )
+            } else {
+                // 普通文本：从后往前在同一字符串上替换（避免位置偏移）
+                var mutable = nsContent
+                var replaced = 0
+                let sortedHits = hits.sorted { absoluteRange($0).location > absoluteRange($1).location }
+                for hit in sortedHits {
+                    let range = absoluteRange(hit)
+                    guard range.location != NSNotFound,
+                          range.location + range.length <= mutable.length else { continue }
+                    mutable = mutable.replacingCharacters(in: range, with: replacement) as NSString
+                    replaced += 1
+                }
+                newContent = mutable as String
+                totalOccurrences += replaced
+            }
+
+            guard newContent != content,
+                  let newData = newContent.data(using: .utf8),
+                  (try? newData.write(to: url)) != nil else {
+                failedFiles += 1
+                continue
+            }
+            replacedFiles += 1
+            if !isRegex {
+                // 普通文本已在上方累计；正则的处数另算
+            }
+        }
+
+        if isRegex {
+            // 正则模式：处数 = 原命中数（近似）
+            totalOccurrences = results.count
+        }
+        return (replacedFiles, totalOccurrences, failedFiles)
+    }
+
     /// 全字匹配校验（两侧不是字母/数字/下划线）
     private static func isWholeWord(_ s: NSString, _ range: NSRange) -> Bool {
         func isWordChar(_ c: unichar) -> Bool {
