@@ -170,6 +170,76 @@ final class MainWindowController: NSWindowController {
         if !restoreSession() {
             newTab()
         }
+        // 崩溃恢复（在会话恢复之后：快照内容覆盖/补充）
+        recoverFromCrash()
+        // 快照定时器（30s 一次，内容快照用于崩溃恢复）
+        snapshotTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            self?.saveCrashSnapshot()
+        }
+    }
+
+    /// 崩溃快照定时器
+    private var snapshotTimer: Timer?
+
+    /// 多窗口恢复进行中（后续窗口跳过 restoreSession，避免重复恢复）
+    private static var isRestoringWindows = false
+
+    /// 保存崩溃快照（所有 tab 的内容）
+    private func saveCrashSnapshot() {
+        var docs: [CrashDocSnapshot] = []
+        for pane in panes {
+            for vc in pane.allTabViewControllers() {
+                let doc = CrashDocSnapshot(
+                    urlPath: vc.document.url?.path,
+                    title: vc.document.displayTitle,
+                    content: vc.editor.text,
+                    modified: vc.editor.isModified
+                )
+                docs.append(doc)
+            }
+        }
+        CrashSnapshot.shared.save(docs: docs)
+    }
+
+    /// 崩溃恢复：快照存在（上次异常退出）→ 恢复未保存内容
+    private func recoverFromCrash() {
+        guard CrashSnapshot.shared.hasPendingRecovery else { return }
+        let docs = CrashSnapshot.shared.loadPending()
+        guard !docs.isEmpty else { return }
+
+        // 按路径匹配：快照文档 vs 已打开 tab，内容不同则覆盖；未打开的文件 → 新 tab
+        var covered = 0
+        for snap in docs {
+            // 找已打开的 tab
+            var target: EditorTabViewController? = nil
+            if let path = snap.urlPath {
+                let url = URL(fileURLWithPath: path)
+                target = panes.compactMap { $0.findTab(url: url) }.first
+            }
+            if let tab = target {
+                // 有未保存修改 → 用快照内容（快照是最新）
+                if tab.editor.isModified || tab.editor.text != snap.content {
+                    tab.editor.text = snap.content  // setString 自动标记 modified
+                    covered += 1
+                }
+            } else {
+                // 未打开：恢复为新 tab（保留未命名内容）
+                let url = snap.urlPath.map { URL(fileURLWithPath: $0) }
+                let vc = newTab(url: url)
+                vc.editor.text = snap.content  // setString 自动标记 modified
+                covered += 1
+            }
+        }
+        if covered > 0 {
+            updateStatus()
+            let alert = NSAlert()
+            alert.messageText = "上次异常退出，已恢复 \(covered) 个文档"
+            alert.informativeText = "未保存的修改已从快照恢复。请检查内容后保存。"
+            alert.addButton(withTitle: "好的")
+            alert.runModal()
+        }
+        // 恢复完成即清理快照（避免重复提示；下次退出正常清理）
+        CrashSnapshot.shared.clear()
     }
 
     @objc private func themeChanged() {
@@ -181,10 +251,12 @@ final class MainWindowController: NSWindowController {
 
     /// 启动时恢复上次会话；无会话则返回 false（调用方新建空标签）
     private func restoreSession() -> Bool {
-        let panes = SessionStore.shared.restoredPaneFiles()
-        NSLog("NppX: restoreSession, panes=%@", panes)
-        guard !panes.isEmpty else { return false }
+        let windows = SessionStore.shared.restoredWindows()
+        NSLog("NppX: restoreSession, windows=\(windows.count)")
+        guard !windows.isEmpty else { return false }
 
+        // 主窗口恢复第一个窗口的 panes
+        let panes = windows[0]
         for files in panes {
             let pane = makePane()
             if files.isEmpty {
@@ -203,16 +275,49 @@ final class MainWindowController: NSWindowController {
             }
             splitView.adjustSubviews()
         }
+        // 额外窗口（第 2 个起）→ 新窗口恢复
+        if windows.count > 1 {
+            for extraPanes in windows.dropFirst() {
+                if let delegate = NSApp.delegate as? AppDelegate {
+                    let wc = delegate.newWindow()
+                    for files in extraPanes {
+                        wc.restoreFiles(files)
+                    }
+                }
+            }
+        }
         updateStatus()
         return true
     }
 
+    /// 恢复窗口内文件（多窗口会话恢复：往第一个 pane 塞标签）
+    /// 跨窗口调用（public-internal），避免直接访问 private panes
+    func restoreFiles(_ files: [String]) {
+        guard let pane = panes.first else { return }
+        for path in files {
+            let url = URL(fileURLWithPath: path)
+            guard FileManager.default.fileExists(atPath: path) else { continue }
+            pane.addTab(url: url, titleOverride: nil, onStatusChange: statusChangeHandler(), onCaretMove: caretMoveHandler(), onZoomChange: zoomChangeHandler())
+        }
+        updateStatus()
+    }
+
     /// 保存当前会话（标签/分屏变化时调用）
     private func persistSession() {
-        let panesData = panes.map { pane -> [String] in
-            pane.allTabDocuments().compactMap { $0.url?.path }
+        // 汇总所有窗口的 pane 文件路径
+        var windowsData: [[[String]]] = []
+        if let delegate = NSApp.delegate as? AppDelegate {
+            for wc in delegate.windows {
+                windowsData.append(wc.panes.map { pane in
+                    pane.allTabDocuments().compactMap { $0.url?.path }
+                })
+            }
+        } else {
+            windowsData = [panes.map { pane in
+                pane.allTabDocuments().compactMap { $0.url?.path }
+            }]
         }
-        SessionStore.shared.save(panes: panesData, activeTab: 0)
+        SessionStore.shared.save(windows: windowsData, activeTab: 0)
     }
 
     private func setupUI() {

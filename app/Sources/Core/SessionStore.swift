@@ -8,8 +8,9 @@ final class SessionStore {
     static let shared = SessionStore()
 
     private struct SessionData: Codable {
-        var panes: [[String]] = []   // 每个 pane 的文件路径数组
-        var activeTab: Int = 0       // 激活的 pane 内标签索引
+        var panes: [[String]] = []        // 单窗口兼容：每个 pane 的文件路径数组
+        var windows: [[[String]]] = []    // 多窗口：每个窗口的 panes（新格式）
+        var activeTab: Int = 0            // 激活的 pane 内标签索引
     }
 
     private let defaultsKey = "NppXSession"
@@ -21,18 +22,39 @@ final class SessionStore {
 
     // MARK: - 读取
 
-    /// 恢复的 pane 文件列表（每个 pane 一组路径）
-    func restoredPaneFiles() -> [[String]] {
-        data.panes.filter { !$0.isEmpty }
+    /// 恢复的窗口列表（每个窗口 = pane 数组，每个 pane = 文件路径数组）
+    /// 消费式读取：恢复后清空（避免多窗口 init 重复恢复）
+    /// 优先新格式 windows；无则回退单窗口 panes
+    func restoredWindows() -> [[[String]]] {
+        var result: [[[String]]] = []
+        if !data.windows.isEmpty {
+            result = data.windows.map { $0.filter { !$0.isEmpty } }.filter { !$0.isEmpty }
+        } else if !data.panes.isEmpty {
+            result = [data.panes.filter { !$0.isEmpty }]
+        }
+        if !result.isEmpty {
+            data.windows = []
+            data.panes = []
+            persist()
+        }
+        return result
     }
 
     // MARK: - 写入
 
     /// 保存当前会话（由窗口控制器在标签变化时调用）
-    func save(panes: [[String]], activeTab: Int) {
-        data.panes = panes
+    /// - Parameters:
+    ///   - windows: 每个窗口的 pane 文件路径
+    func save(windows: [[[String]]], activeTab: Int) {
+        data.windows = windows
+        data.panes = windows.first ?? []
         data.activeTab = activeTab
         persist()
+    }
+
+    /// 兼容旧调用（单窗口）
+    func save(panes: [[String]], activeTab: Int) {
+        save(windows: [panes], activeTab: activeTab)
     }
 
     /// 清空会话（用户明确要求时）
