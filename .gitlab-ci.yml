@@ -8,5 +8,6 @@ stages:
 
 pure-logic-tests:
   stage: test
+  tags: [linux]
   script:
     - bash scripts/ci_pure_tests.sh
