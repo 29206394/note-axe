@@ -17,6 +17,8 @@ final class EditorPane: NSView {
 
     // 状态变化回调（窗口层监听：标题/状态栏刷新）
     var onTabChange: ((EditorPane) -> Void)?
+    /// 请求新建标签（+ 按钮点击 → 冒泡到窗口层执行 newTab）
+    var onNewTabRequest: (() -> Void)?
     // 标签关闭后回调（用于检查是否全部 pane 为空）
     var onTabsEmptied: ((EditorPane) -> Void)?
 
@@ -58,8 +60,8 @@ final class EditorPane: NSView {
             self?.closeTab(id: id)
         }
         tabBar.onNewTab = { [weak self] in
-            self?.onTabChange?(self!)
-            _ = self?.currentTab
+            // 冒泡到窗口层执行真正的 newTab（含未命名标题/状态栏刷新）
+            self?.onNewTabRequest?()
         }
         tabBar.onReorder = { [weak self] from, to in
             self?.reorderTabs(from: from, to: to)
