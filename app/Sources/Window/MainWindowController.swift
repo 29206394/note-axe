@@ -1385,6 +1385,7 @@ final class MainWindowController: NSWindowController {
         if let v = viewMenu { inWindowMenus.append(("视图", v)) }
         if let g = goMenu { inWindowMenus.append(("转到", g)) }
         if let t = toolMenu { inWindowMenus.append(("工具", t)) }
+        if let l = languageMenu { inWindowMenus.append(("语言", l)) }
         if let p = pluginMenu { inWindowMenus.append(("插件", p)) }
         inWindowMenuBar.setMenus(inWindowMenus)
     }
