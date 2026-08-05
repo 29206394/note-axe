@@ -46,7 +46,30 @@ struct LanguageManager {
         return extensionMap[String(ext).lowercased()]
     }
 
-    // MARK: - 注释风格（注释切换用）
+    // MARK: - 语言菜单（手动选择语言）
+
+    /// 语言菜单结构：类别 → [(显示名, lexer 名)]
+    static let languageMenu: [(category: String, items: [(display: String, lexer: String)])] = [
+        ("C/C++", [("C/C++", "cpp"), ("Objective-C", "objc")]),
+        ("Java 系", [("Java", "cpp"), ("Kotlin", "cpp"), ("C#", "cpp"), ("Go", "cpp"), ("Swift", "cpp"), ("Rust", "rust"), ("Dart", "dart")]),
+        ("Web", [("HTML", "hypertext"), ("JavaScript", "hypertext"), ("TypeScript", "hypertext"), ("CSS", "css"), ("JSON", "json"), ("XML", "xml"), ("PHP", "phpscript")]),
+        ("脚本", [("Python", "python"), ("Ruby", "ruby"), ("Perl", "perl"), ("Shell/Bash", "bash"), ("Lua", "lua"), ("PowerShell", "powershell"), ("Batch", "batch")]),
+        ("数据/配置", [("SQL", "sql"), ("YAML", "yaml"), ("TOML", "toml"), ("INI/Props", "props"), ("Markdown", "markdown"), ("CSV", "props")]),
+        ("其他", [("TeX/LaTeX", "latex"), ("Visual Basic", "vb"), ("F#", "fsharp"), ("Diff/Patch", "diff")]),
+    ]
+
+    /// lexer 名 → 菜单显示名（勾选判断用）
+    static func displayName(forLexer lexer: String?) -> String? {
+        guard let lexer = lexer else { return nil }
+        for group in languageMenu {
+            for item in group.items where item.lexer == lexer {
+                return item.display
+            }
+        }
+        return nil
+    }
+
+    /// 注释风格（注释切换用）
 
     /// 行注释前缀（按 lexer 名）；nil 表示该语言无行注释或未知
     static func lineCommentPrefix(forLexer lexer: String?) -> String? {

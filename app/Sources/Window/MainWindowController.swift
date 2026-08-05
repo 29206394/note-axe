@@ -26,6 +26,8 @@ final class MainWindowController: NSWindowController {
     // 窗口内菜单栏（Windows 风格）
     private let inWindowMenuBar = InWindowMenuBar()
     private let quickToolbar = QuickToolbar()
+    /// 语言菜单（勾选当前语言）
+    private var languageMenu: NSMenu?
 
     private let statusBarLeft = NSTextField(labelWithString: "")   // 行/列/选中
     private let statusBarRight = NSTextField(labelWithString: "")  // 大小/换行/编码/语言
@@ -266,7 +268,8 @@ final class MainWindowController: NSWindowController {
                     let url = URL(fileURLWithPath: path)
                     // 文件已删除则跳过
                     guard FileManager.default.fileExists(atPath: path) else { continue }
-                    pane.addTab(url: url, titleOverride: nil, onStatusChange: statusChangeHandler(), onCaretMove: caretMoveHandler(), onZoomChange: zoomChangeHandler())
+                    let vc = pane.addTab(url: url, titleOverride: nil, onStatusChange: statusChangeHandler(), onCaretMove: caretMoveHandler(), onZoomChange: zoomChangeHandler())
+                    applyLexerOverride(to: vc, path: path)
                 }
                 // pane 内文件全部失效则补空标签
                 if pane.currentTab == nil {
@@ -297,9 +300,18 @@ final class MainWindowController: NSWindowController {
         for path in files {
             let url = URL(fileURLWithPath: path)
             guard FileManager.default.fileExists(atPath: path) else { continue }
-            pane.addTab(url: url, titleOverride: nil, onStatusChange: statusChangeHandler(), onCaretMove: caretMoveHandler(), onZoomChange: zoomChangeHandler())
+            let vc = pane.addTab(url: url, titleOverride: nil, onStatusChange: statusChangeHandler(), onCaretMove: caretMoveHandler(), onZoomChange: zoomChangeHandler())
+            applyLexerOverride(to: vc, path: path)
         }
         updateStatus()
+    }
+
+    /// 应用手动语言覆盖（会话恢复时：优先于扩展名推导）
+    private func applyLexerOverride(to vc: EditorTabViewController, path: String) {
+        if let override = SessionStore.shared.lexerOverride(forPath: path) {
+            vc.document.lexerName = override
+            vc.editor.setLanguage(override)
+        }
     }
 
     /// 保存当前会话（标签/分屏变化时调用）
@@ -1098,6 +1110,7 @@ final class MainWindowController: NSWindowController {
         }
         statusBarLeft.stringValue = "行 \(line) : 列 \(col)    选中 \(sel) 字符"
         statusBarRight.stringValue = "长度 \(len)    \(sizeDesc)    \(eol)    \(enc)    语言: \(lang)    \(tab.editor.zoomPercent)% \(mod)"
+        syncLanguageMenuState()
     }
 
     /// 主程序响应插件的 NPPM_ 风格消息
@@ -1336,6 +1349,25 @@ final class MainWindowController: NSWindowController {
         menuItem(sortMenu, "升序排列并去重", #selector(menuSortAscendingUnique(_:)), "")
         menuItem(sortMenu, "排序设置…", #selector(menuSortSettings(_:)), "")
         toolMenu.addItem(sortItem)
+
+        // 语言菜单（手动选择文件类型，Notepad++ 风格：类别子菜单 + 勾选当前语言）
+        let langItem = NSMenuItem(title: "语言", action: nil, keyEquivalent: "")
+        let langMenu = NSMenu(title: "语言")
+        langItem.submenu = langMenu
+        languageMenu = langMenu
+        for group in LanguageManager.languageMenu {
+            let groupItem = NSMenuItem(title: group.category, action: nil, keyEquivalent: "")
+            let groupMenu = NSMenu(title: group.category)
+            groupItem.submenu = groupMenu
+            for item in group.items {
+                let mi = NSMenuItem(title: item.display, action: #selector(menuSelectLanguage(_:)), keyEquivalent: "")
+                mi.representedObject = item.lexer
+                mi.target = self
+                groupMenu.addItem(mi)
+            }
+            langMenu.addItem(groupItem)
+        }
+        mainMenu.addItem(langItem)
 
         // 窗口菜单（必须，否则窗口关闭/最小化快捷键异常）
         let winItem = NSMenuItem()
@@ -1693,6 +1725,32 @@ final class MainWindowController: NSWindowController {
         alert.informativeText = msg
         alert.addButton(withTitle: "好")
         alert.runModal()
+    }
+
+    // MARK: - 语言菜单动作
+
+    /// 手动选择语言（语言菜单点击）→ 应用到当前 tab + 持久化 + 刷新状态栏
+    @objc func menuSelectLanguage(_ sender: NSMenuItem) {
+        guard let tab = currentTab, let lexer = sender.representedObject as? String else { return }
+        tab.document.lexerName = lexer
+        tab.editor.setLanguage(lexer)
+        // 记录手动覆盖（重启恢复时优先于扩展名推导）
+        if let path = tab.document.url?.path {
+            SessionStore.shared.setLexerOverride(path: path, lexer: lexer)
+        }
+        updateStatus()
+    }
+
+    /// 语言菜单勾选同步（updateStatus 中调用）
+    private func syncLanguageMenuState() {
+        guard let menu = languageMenu else { return }
+        let currentLexer = currentTab?.document.lexerName
+        for groupItem in menu.items {
+            guard let submenu = groupItem.submenu else { continue }
+            for item in submenu.items {
+                item.state = (item.representedObject as? String) == currentLexer ? .on : .off
+            }
+        }
     }
 }
 
