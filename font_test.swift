@@ -15,10 +15,17 @@ struct FontTestMain {
         let app = NSApplication.shared
         _ = app
 
+        // 0. 清理持久化（保证默认值断言独立）
+        UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier ?? "com.nppx.editor")
+        UserDefaults.standard.removeObject(forKey: "nppx.font.size")
+        UserDefaults.standard.removeObject(forKey: "nppx.font.name")
+        UserDefaults.standard.removeObject(forKey: "nppx.font.bold")
+        UserDefaults.standard.removeObject(forKey: "nppx.font.italic")
+
         // 1. 默认值
         let fm = FontManager.shared
         check("默认字体 Menlo", fm.fontName == "Menlo")
-        check("默认字号 13", fm.fontSize == 13)
+        check("默认字号 14", fm.fontSize == 14)
         check("默认非粗体", !fm.bold)
         check("默认非斜体", !fm.italic)
 

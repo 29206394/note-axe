@@ -17,10 +17,10 @@ final class FontManager {
     private(set) var italic: Bool
 
     private init() {
-        // 默认：Menlo 13 常规
+        // 默认：Menlo 14 常规
         let d = UserDefaults.standard
         fontName = d.string(forKey: defaultsKey + ".name") ?? "Menlo"
-        fontSize = d.object(forKey: defaultsKey + ".size") as? Int ?? 13
+        fontSize = d.object(forKey: defaultsKey + ".size") as? Int ?? 14
         bold = d.bool(forKey: defaultsKey + ".bold")
         italic = d.bool(forKey: defaultsKey + ".italic")
     }
