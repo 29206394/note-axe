@@ -863,6 +863,8 @@ final class MainWindowController: NSWindowController {
         menuItem(sortMenu, "降序排列", #selector(menuSortDescending(_:)), "")
         menuItem(sortMenu, "升序排列并去重", #selector(menuSortAscendingUnique(_:)), "")
         editMenu.addItem(sortItem)
+        // 注释切换
+        menuItem(editMenu, "注释/取消注释", #selector(menuToggleComment(_:)), "/")
         editMenu.addItem(.separator())
         // 编码子菜单
         let encItem = NSMenuItem(title: "编码转换", action: nil, keyEquivalent: "")
@@ -947,6 +949,11 @@ final class MainWindowController: NSWindowController {
         wsItem.target = self
         wsItem.state = UserDefaults.standard.bool(forKey: "nppx.showWhitespace") ? .on : .off
         viewMenu.addItem(wsItem)
+        // 自动换行勾选
+        let wrapItem = NSMenuItem(title: "自动换行", action: #selector(menuToggleWordWrap(_:)), keyEquivalent: "")
+        wrapItem.target = self
+        wrapItem.state = UserDefaults.standard.bool(forKey: "nppx.wordWrap") ? .on : .off
+        viewMenu.addItem(wrapItem)
         // 保存时修剪行尾空白勾选
         let trimItem = NSMenuItem(title: "保存时修剪行尾空白", action: #selector(menuToggleTrimTrailingWS(_:)), keyEquivalent: "")
         trimItem.target = self
@@ -1055,6 +1062,18 @@ final class MainWindowController: NSWindowController {
         guard let tab = currentTab else { return }
         _ = tab.editor.sortLines(ascending: true, removeDuplicates: true)
     }
+
+    // MARK: - 注释切换动作
+
+    @objc func menuToggleComment(_ sender: Any?) {
+        guard let tab = currentTab else { return }
+        let prefix = LanguageManager.lineCommentPrefix(forLexer: tab.document.lexerName)
+        guard let p = prefix else {
+            NSSound.beep()
+            return
+        }
+        tab.editor.toggleComment(prefix: p)
+    }
     @objc func menuSetEncoding(_ sender: NSMenuItem) {
         guard let tab = currentTab, let enc = sender.representedObject as? NppDocument.FileEncoding else { return }
         tab.document.setEncoding(enc)
@@ -1135,6 +1154,17 @@ final class MainWindowController: NSWindowController {
         let on = sender.state != .on
         UserDefaults.standard.set(on, forKey: "nppx.trimTrailingWS")
         sender.state = on ? .on : .off
+    }
+
+    @objc func menuToggleWordWrap(_ sender: NSMenuItem) {
+        let on = sender.state != .on
+        UserDefaults.standard.set(on, forKey: "nppx.wordWrap")
+        sender.state = on ? .on : .off
+        for pane in panes {
+            for vc in pane.allTabViewControllers() {
+                vc.editor.setWordWrap(on)
+            }
+        }
     }
 
     // MARK: - 主题动作
