@@ -33,6 +33,7 @@ final class MainWindowController: NSWindowController {
     private let regexButton = NSButton(checkboxWithTitle: ".*", target: nil, action: nil)
     private let markButton = NSButton(title: "标记", target: nil, action: nil)
     private let fileSearchButton = NSButton(title: "在文件中查找", target: nil, action: nil)
+    private let fileReplaceButton = NSButton(title: "在文件中替换", target: nil, action: nil)
     // 文件搜索：结果面板 + 数据
     private let fileSearchPanel = NSScrollView()
     private let fileSearchTable = NSTableView()
@@ -243,7 +244,12 @@ final class MainWindowController: NSWindowController {
         fileSearchButton.action = #selector(fileSearchAction(_:))
         fileSearchButton.toolTip = "在当前文件夹中搜索（⌘⇧F）"
 
-        let searchRow = NSStackView(views: [searchBar, replaceBar, replaceButton, caseButton, wordButton, regexButton, markButton, fileSearchButton])
+        fileReplaceButton.bezelStyle = .rounded
+        fileReplaceButton.target = self
+        fileReplaceButton.action = #selector(fileReplaceAction(_:))
+        fileReplaceButton.toolTip = "在当前文件夹中批量替换（需先在替换框输入）"
+
+        let searchRow = NSStackView(views: [searchBar, replaceBar, replaceButton, caseButton, wordButton, regexButton, markButton, fileSearchButton, fileReplaceButton])
         searchRow.orientation = .horizontal
         searchRow.spacing = 8
         searchRow.translatesAutoresizingMaskIntoConstraints = false
@@ -661,6 +667,59 @@ final class MainWindowController: NSWindowController {
         let e = s + result.matchRange.length
         _ = tab.editor.view.message(UInt32(SCI.SETSEL), wParam: UInt(s), lParam: e)
         updateStatus()
+    }
+
+    // MARK: - 在文件中替换
+
+    @objc func fileReplaceAction(_ sender: Any?) {
+        guard !searchBar.stringValue.isEmpty else {
+            NSSound.beep()
+            return
+        }
+        if let root = fileTreeVC.rootURL {
+            confirmFileReplace(root: root)
+        } else {
+            let panel = NSOpenPanel()
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.prompt = "选择替换目录"
+            panel.beginSheetModal(for: window!) { [weak self] resp in
+                guard resp == .OK, let url = panel.url else { return }
+                self?.fileTreeVC.openDirectory(url)
+                self?.fileTreeVC.view.isHidden = false
+                self?.confirmFileReplace(root: url)
+            }
+        }
+    }
+
+    /// 确认后执行批量替换（后台线程，主线程提示结果）
+    private func confirmFileReplace(root: URL) {
+        let needle = searchBar.stringValue
+        let replacement = replaceBar.stringValue
+        let flags = currentSearchFlags
+
+        let alert = NSAlert()
+        alert.messageText = "在文件中替换"
+        alert.informativeText = "将「\(needle)」替换为「\(replacement)」\n目录：\(root.path)\n\n此操作会直接修改文件，无法撤销。确认继续？"
+        alert.addButton(withTitle: "替换")
+        alert.addButton(withTitle: "取消")
+        alert.alertStyle = .warning
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        fileReplaceButton.isEnabled = false
+        fileReplaceButton.title = "替换中…"
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let (files, occurrences, failed) = FileSearcher.replaceAll(in: root, needle: needle, replacement: replacement, flags: flags)
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.fileReplaceButton.isEnabled = true
+                self.fileReplaceButton.title = "在文件中替换"
+                let msg = "替换完成：\(files) 个文件，\(occurrences) 处" + (failed > 0 ? "，\(failed) 个文件失败" : "")
+                self.statusBarRight.stringValue = msg
+                // 刷新结果面板为替换后的重新搜索
+                self.runFileSearch(root: root)
+            }
+        }
     }
 
     // MARK: - 状态栏
