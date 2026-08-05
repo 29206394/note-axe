@@ -1112,7 +1112,18 @@ final class MainWindowController: NSWindowController {
         menuItem(viewMenu, "垂直分屏", #selector(menuSplitVertical(_:)), "")
         menuItem(viewMenu, "取消分屏", #selector(menuUnsplit(_:)), "")
         viewMenu.addItem(.separator())
-        menuItem(viewMenu, "切换主题", #selector(menuToggleTheme(_:)), "")
+        // 主题子菜单（多主题选择，当前勾选）
+        let themeItem = NSMenuItem(title: "主题", action: nil, keyEquivalent: "")
+        let themeMenu = NSMenu(title: "主题")
+        themeItem.submenu = themeMenu
+        for theme in NppThemePreset.all {
+            let item = NSMenuItem(title: theme.displayName, action: #selector(menuSelectTheme(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = theme.name
+            item.state = theme.name == ThemeManager.shared.current.name ? .on : .off
+            themeMenu.addItem(item)
+        }
+        viewMenu.addItem(themeItem)
         menuItem(viewMenu, "字体…", #selector(menuFont(_:)), "")
         // Tab 宽度子菜单
         let tabItem = NSMenuItem(title: "Tab 宽度", action: nil, keyEquivalent: "")
@@ -1371,6 +1382,18 @@ final class MainWindowController: NSWindowController {
 
     @objc func menuToggleTheme(_ sender: Any?) {
         ThemeManager.shared.toggle()
+        refreshStatusBar()
+    }
+
+    /// 主题子菜单选择（representedObject = 主题名）
+    @objc func menuSelectTheme(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String,
+              let theme = NppThemePreset.all.first(where: { $0.name == name }) else { return }
+        ThemeManager.shared.setTheme(theme)
+        // 刷新子菜单勾选状态
+        for item in (sender.menu?.items ?? []) {
+            item.state = item.representedObject as? String == name ? .on : .off
+        }
         refreshStatusBar()
     }
 
