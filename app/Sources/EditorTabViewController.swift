@@ -29,12 +29,15 @@ final class EditorTabViewController: NSViewController {
     override func loadView() {
         view = editor.view
         // 加载文档内容并设置语言；读取失败时显示错误信息而非空白
-        do {
-            editor.text = try document.readContents()
-        } catch {
-            let msg = "无法读取文件：\(error.localizedDescription)\n\n请检查文件是否存在，或授予 NppX 访问该目录的权限（系统设置 → 隐私与安全性 → 完全磁盘访问权限 / 文件与文件夹）。"
-            NSLog("NppX: read failed %@", error.localizedDescription)
-            editor.text = msg
+        // 无路径的文档（新建标签）直接空白，不尝试读取
+        if document.url != nil {
+            do {
+                editor.text = try document.readContents()
+            } catch {
+                let msg = "无法读取文件：\(error.localizedDescription)\n\n请检查文件是否存在，或授予 NppX 访问该目录的权限（系统设置 → 隐私与安全性 → 完全磁盘访问权限 / 文件与文件夹）。"
+                NSLog("NppX: read failed %@", error.localizedDescription)
+                editor.text = msg
+            }
         }
         if let lexer = document.lexerName {
             editor.setLanguage(lexer)

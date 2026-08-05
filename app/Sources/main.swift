@@ -6,11 +6,21 @@ import Cocoa
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var mainWindow: MainWindowController?
+    // Finder/文件关联打开的文件（open 事件可能早于窗口创建到达，先缓存）
+    private var pendingOpenURLs: [URL] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let wc = MainWindowController()
         mainWindow = wc
         wc.showWindow(nil)
+        // 补投递缓存的打开文件
+        if !pendingOpenURLs.isEmpty {
+            let urls = pendingOpenURLs
+            pendingOpenURLs = []
+            for url in urls {
+                wc.newTab(url: url)
+            }
+        }
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -19,9 +29,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        // 处理打开文件事件（Finder 拖入等）
-        for url in urls {
-            mainWindow?.newTab(url: url)
+        // 处理打开文件事件（Finder 双击/拖入/打开方式）
+        if let wc = mainWindow {
+            for url in urls {
+                wc.newTab(url: url)
+            }
+        } else {
+            pendingOpenURLs.append(contentsOf: urls)
         }
     }
 }
