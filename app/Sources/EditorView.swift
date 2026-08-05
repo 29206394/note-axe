@@ -736,11 +736,14 @@ final class EditorView: NSObject {
 
     /// 排序当前选区行（无选区则全部行）
     /// - Parameters:
-    ///   - ascending: true 升序 / false 降序
-    ///   - removeDuplicates: 是否去重（保留首次出现）
+    ///   - ascending: 升序
+    ///   - removeDuplicates: 去重（保留首次出现）
+    ///   - caseInsensitive: 忽略大小写
+    ///   - column: 按列排序（1 基列号；0 = 整行）
+    ///   - separator: 列分隔符（column > 0 时使用）
     /// - Returns: 排序后是否发生修改
     @discardableResult
-    func sortLines(ascending: Bool, removeDuplicates: Bool = false) -> Bool {
+    func sortLines(ascending: Bool, removeDuplicates: Bool = false, caseInsensitive: Bool = true, column: Int = 0, separator: String = " ") -> Bool {
         let selStart = Int(view.message(UInt32(SCI.GETSELECTIONSTART), wParam: 0, lParam: 0))
         let selEnd = Int(view.message(UInt32(SCI.GETSELECTIONEND), wParam: 0, lParam: 0))
         let hasSelection = selEnd > selStart
@@ -774,18 +777,33 @@ final class EditorView: NSObject {
         var lines = (startLine...endLine).map { lineText($0) }
         var changed = false
 
+        // 排序键提取（整行 or 指定列）
+        func sortKey(_ line: String) -> String {
+            guard column > 0 else { return line }
+            let comps = line.components(separatedBy: separator)
+            guard comps.count >= column else { return line }
+            return comps[column - 1]
+        }
+
         if removeDuplicates {
             var seen = Set<String>()
             var unique: [String] = []
-            for l in lines where seen.insert(l).inserted {
+            for l in lines where seen.insert(sortKey(l)).inserted {
                 unique.append(l)
             }
             changed = unique.count != lines.count
             lines = unique
         }
 
-        // 排序（忽略大小写）
-        let sorted = lines.sorted { $0.localizedCaseInsensitiveCompare($1) == (ascending ? .orderedAscending : .orderedDescending) }
+        // 排序（忽略大小写可选；按列键；自然数字排序）
+        let sorted = lines.sorted { a, b in
+            let ka = sortKey(a), kb = sortKey(b)
+            // localizedStandardCompare = Finder 风格：大小写不敏感 + 数字自然排序
+            let cmp = caseInsensitive
+                ? ka.localizedStandardCompare(kb)
+                : ka.compare(kb, options: [.numeric])
+            return cmp == (ascending ? .orderedAscending : .orderedDescending)
+        }
         if !changed {
             changed = sorted != lines
         }

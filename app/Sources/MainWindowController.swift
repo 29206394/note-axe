@@ -1100,6 +1100,7 @@ final class MainWindowController: NSWindowController {
         menuItem(sortMenu, "升序排列", #selector(menuSortAscending(_:)), "")
         menuItem(sortMenu, "降序排列", #selector(menuSortDescending(_:)), "")
         menuItem(sortMenu, "升序排列并去重", #selector(menuSortAscendingUnique(_:)), "")
+        menuItem(sortMenu, "排序设置…", #selector(menuSortSettings(_:)), "")
         editMenu.addItem(sortItem)
         // 注释切换
         menuItem(editMenu, "注释/取消注释", #selector(menuToggleComment(_:)), "/")
@@ -1324,6 +1325,23 @@ final class MainWindowController: NSWindowController {
     @objc func menuSortAscendingUnique(_ sender: Any?) {
         guard let tab = currentTab else { return }
         _ = tab.editor.sortLines(ascending: true, removeDuplicates: true)
+    }
+
+    /// 排序设置对话框（升序/降序 + 忽略大小写 + 去重 + 按列）
+    private var sortSettingsController: SortSettingsWindowController?
+
+    @objc func menuSortSettings(_ sender: Any?) {
+        guard currentTab != nil else { return }
+        let controller = SortSettingsWindowController()
+        sortSettingsController = controller // 持有防释放
+        controller.onConfirm = { [weak self] ascending, caseInsensitive, dedupe, column, separator in
+            guard let self = self, let tab = self.currentTab else { return }
+            _ = tab.editor.sortLines(ascending: ascending, removeDuplicates: dedupe,
+                                     caseInsensitive: caseInsensitive, column: column, separator: separator)
+            self.updateStatus()
+        }
+        controller.showWindow(nil)
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     // MARK: - 注释切换动作
