@@ -14,6 +14,15 @@ struct TabItemInfo {
     var isPinned: Bool = false
 }
 
+/// 标签右键菜单动作
+enum TabContextAction {
+    case togglePin
+    case close
+    case closeOthers
+    case closeLeft
+    case copyPath
+}
+
 /// 自绘标签栏
 final class TabBarView: NSView {
 
@@ -24,6 +33,7 @@ final class TabBarView: NSView {
     var onNewTab: (() -> Void)?             // 点 + 新建
     var onReorder: ((Int, Int) -> Void)?    // 拖拽排序（from, to）
     var onTogglePin: ((Int) -> Void)?       // 右键切换固定
+    var onContextAction: ((Int, TabContextAction) -> Void)? // 右键菜单动作
 
     // MARK: - 状态
 
@@ -305,7 +315,44 @@ final class TabBarView: NSView {
     override func rightMouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         guard let hit = hitTestTab(at: point), hit.index < items.count else { return }
-        onTogglePin?(items[hit.index].id)
+        let id = items[hit.index].id
+        let isPinned = items[hit.index].isPinned
+
+        // 弹出标签右键菜单
+        let menu = NSMenu()
+        let pinItem = NSMenuItem(title: isPinned ? "取消固定" : "固定标签", action: #selector(contextMenuAction(_:)), keyEquivalent: "")
+        pinItem.target = self
+        pinItem.representedObject = TabContextAction.togglePin
+        menu.addItem(pinItem)
+        menu.addItem(.separator())
+        let closeItem = NSMenuItem(title: "关闭标签", action: #selector(contextMenuAction(_:)), keyEquivalent: "")
+        closeItem.target = self
+        closeItem.representedObject = TabContextAction.close
+        menu.addItem(closeItem)
+        let closeOthers = NSMenuItem(title: "关闭其他标签", action: #selector(contextMenuAction(_:)), keyEquivalent: "")
+        closeOthers.target = self
+        closeOthers.representedObject = TabContextAction.closeOthers
+        menu.addItem(closeOthers)
+        let closeLeft = NSMenuItem(title: "关闭左侧标签", action: #selector(contextMenuAction(_:)), keyEquivalent: "")
+        closeLeft.target = self
+        closeLeft.representedObject = TabContextAction.closeLeft
+        menu.addItem(closeLeft)
+        menu.addItem(.separator())
+        let copyPath = NSMenuItem(title: "复制文件路径", action: #selector(contextMenuAction(_:)), keyEquivalent: "")
+        copyPath.target = self
+        copyPath.representedObject = TabContextAction.copyPath
+        menu.addItem(copyPath)
+
+        contextMenuID = id
+        menu.popUp(positioning: nil, at: point, in: self)
+        contextMenuID = nil
+    }
+
+    private var contextMenuID: Int?
+
+    @objc private func contextMenuAction(_ sender: NSMenuItem) {
+        guard let action = sender.representedObject as? TabContextAction, let id = contextMenuID else { return }
+        onContextAction?(id, action)
     }
 
     override func mouseDown(with event: NSEvent) {
