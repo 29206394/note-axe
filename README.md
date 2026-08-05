@@ -81,6 +81,15 @@ open build/Release/NppX.app
 - **GBK 中文编码**：自动检测/读取/写入（UTF-8 解码失败时回退探测）
 - **函数列表大纲**：侧栏「文件 | 大纲」分段切换，8 类语言函数/类提取，点击跳转
 
+### P6 — 生产力工具增强
+
+- **文本统计**：工具菜单 → 文本统计对话框（字符/不含空白/单词/行数/选中/大小）
+- **新窗口**：文件菜单 → 新窗口（⌘⇧N），多窗口独立编辑
+- **书签面板**：侧栏「文件 | 大纲 | 书签」三段切换，书签列表点击跳转
+- **打印**：文件菜单 → 打印…（⌘P），NSTextView 渲染 → 系统打印面板
+- **标签拖出独立窗口**：拖拽标签出窗口边界 → 新窗口打开该文件
+- **文件对比**：文件菜单 → 文件对比…，并排 diff 高亮（红=删除 绿=新增）
+
 ## 关键机制
 
 - **SCI 消息**：826 个常量由 `gen_scintilla_constants.py` 从 Scintilla.h 自动生成（单一真源，禁止手抄）
@@ -89,7 +98,7 @@ open build/Release/NppX.app
 
 ## 测试
 
-仓库根目录的离屏测试（无 UI，直接编译运行），共 21 套件：
+仓库根目录的离屏测试（无 UI，直接编译运行），共 24 套件：
 
 **内核/标签栏**
 - `smoke_test.cpp`：C++ 内核冒烟（clang++ 链接 libLexilla.a）
@@ -116,6 +125,9 @@ open build/Release/NppX.app
 - `autoc_test.swift`（16）：自动完成
 - `outline_test.swift`（13）：函数列表大纲
 - `gbk_test.swift`（8）：GBK 编码
+- `stats_bk_test.swift`（9）：文本统计/书签列表
+- `detach_test.swift`（4）：标签拖出决策
+- `diff_test.swift`（14）：文件对比引擎
 
 各套件编译命令见文件头部注释。Scintilla 类测试统一前缀：
 
