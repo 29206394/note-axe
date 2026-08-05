@@ -494,6 +494,11 @@ final class MainWindowController: NSWindowController {
         statusBar.addArrangedSubview(statusBarRight)
         statusBarLeft.setContentHuggingPriority(.defaultHigh, for: .horizontal)
         statusBarRight.setContentHuggingPriority(.required, for: .horizontal)
+        // 状态栏语言区可点击 → 弹出语言选择菜单（窗口内切换入口）
+        statusBarRight.toolTip = "点击切换语言"
+        statusBarRight.isSelectable = false
+        let langClick = NSClickGestureRecognizer(target: self, action: #selector(statusBarLangClicked(_:)))
+        statusBarRight.addGestureRecognizer(langClick)
 
         // 文件搜索结果面板（默认隐藏，搜索后显示）
         let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("result"))
@@ -1729,6 +1734,13 @@ final class MainWindowController: NSWindowController {
     }
 
     // MARK: - 语言菜单动作
+
+    /// 状态栏语言区点击 → 弹出语言选择菜单
+    @objc private func statusBarLangClicked(_ sender: NSClickGestureRecognizer) {
+        guard let menu = languageMenu else { return }
+        let location = statusBarRight.convert(sender.location(in: statusBarRight), to: nil)
+        menu.popUp(positioning: nil, at: location, in: statusBarRight.window?.contentView)
+    }
 
     /// 手动选择语言（语言菜单点击）→ 应用到当前 tab + 持久化 + 刷新状态栏
     @objc func menuSelectLanguage(_ sender: NSMenuItem) {

@@ -41,6 +41,12 @@ final class EditorTabViewController: NSViewController {
         }
         if let lexer = document.lexerName {
             editor.setLanguage(lexer)
+        } else if !editor.text.isEmpty {
+            // 无扩展名映射（如 .txt/未知类型）→ 内容特征检测自动识别
+            if let detected = LanguageManager.detectByContent(editor.text) {
+                document.lexerName = detected
+                editor.setLanguage(detected)
+            }
         }
         editor.markSaved()
         editor.view.delegate = self

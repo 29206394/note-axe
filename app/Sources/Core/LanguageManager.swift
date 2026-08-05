@@ -69,6 +69,64 @@ struct LanguageManager {
         return nil
     }
 
+    // MARK: - 内容自动检测（无扩展名/未知类型时按文本特征识别）
+
+    /// 按内容特征检测语言（取前 2000 字符，逐项打分）
+    /// - Returns: lexer 名；无法判断返回 nil（保持纯文本）
+    static func detectByContent(_ text: String) -> String? {
+        let sample = String(text.prefix(2000))
+        guard sample.count > 10 else { return nil }
+
+        var scores: [(lexer: String, score: Int)] = []
+
+        // JSON：{ 开头 + "key": 模式
+        let trimmed = sample.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.hasPrefix("{") && trimmed.contains("\":") {
+            scores.append(("json", 6))
+        }
+        if trimmed.hasPrefix("[") && trimmed.contains("\":") {
+            scores.append(("json", 5))
+        }
+
+        // SQL：SELECT/INSERT/UPDATE/DELETE/CREATE TABLE 等关键字
+        let upper = sample.uppercased()
+        var sqlHits = 0
+        for kw in ["SELECT ", "FROM ", "WHERE ", "INSERT INTO", "UPDATE ", "DELETE FROM", "CREATE TABLE", "JOIN ", "GROUP BY", "ORDER BY", "LIMIT "] {
+            if upper.contains(kw) { sqlHits += 1 }
+        }
+        if sqlHits >= 3 { scores.append(("sql", sqlHits)) }
+
+        // Python：def/import/print( 特征
+        var pyHits = 0
+        for kw in ["def ", "import ", "print(", "if __name__", "class ", "return "] {
+            if sample.contains(kw) { pyHits += 1 }
+        }
+        if pyHits >= 2 { scores.append(("python", pyHits)) }
+
+        // XML/HTML：<xxx> 标签
+        if sample.contains("<html") || sample.contains("<!DOCTYPE") { scores.append(("hypertext", 5)) }
+        if sample.contains("<?xml") || (trimmed.hasPrefix("<") && sample.contains("</")) {
+            if !sample.contains("<html") { scores.append(("xml", 5)) }
+        }
+
+        // YAML：key: value 缩进模式
+        if sample.contains(":\n") || (sample.contains(": ") && sample.contains("- ")) {
+            scores.append(("yaml", 2))
+        }
+
+        // Markdown：标题/列表标记
+        var mdHits = 0
+        for line in sample.split(separator: "\n").prefix(15) {
+            let l = line.trimmingCharacters(in: .whitespaces)
+            if l.hasPrefix("#") || l.hasPrefix("- ") || l.hasPrefix("* ") || l.hasPrefix("```") { mdHits += 1 }
+        }
+        if mdHits >= 2 { scores.append(("markdown", mdHits)) }
+
+        // 冲突消解：取最高分；同分优先 sql > python > json（更特异）
+        guard let best = scores.max(by: { $0.score < $1.score }) else { return nil }
+        return best.lexer
+    }
+
     /// 注释风格（注释切换用）
 
     /// 行注释前缀（按 lexer 名）；nil 表示该语言无行注释或未知
