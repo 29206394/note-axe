@@ -112,6 +112,8 @@ final class EditorView: NSObject {
         view.message(UInt32(SCI.SETMULTIPASTE), wParam: 1, lParam: 0) // SC_MULTIPASTE_EACH
         // 自动完成
         setupAutocomplete()
+        // 缩进设置（Tab 宽度/空格转换，UserDefaults 持久化）
+        applyIndentSettings()
         // 语法高亮默认样式
         resetDefaultStyles()
     }
@@ -468,6 +470,91 @@ final class EditorView: NSObject {
         case 2: return "LF"   // SC_EOL_LF
         default: return "LF"
         }
+    }
+
+    // MARK: - 括号自动配对
+
+    /// 输入字符处理：括号配对 + 自动完成
+    func handleCharAdded(_ ch: UInt8) {
+        let scalar = UnicodeScalar(ch)
+        let char = Character(scalar)
+        // 括号配对：([{ 输入时自动补 )]}
+        let pairs: [Character: Character] = ["(": ")", "[": "]", "{": "}"]
+        if let close = pairs[char] {
+            insertMatchingPair(close)
+            return
+        }
+        // 自动完成
+        showAutocomplete()
+    }
+
+    /// 在光标处插入配对括号，光标保持在中间
+    private func insertMatchingPair(_ close: Character) {
+        let pos = Int(view.message(UInt32(SCI.GETCURRENTPOS), wParam: 0, lParam: 0))
+        let bytes = Array(String(close).utf8)
+        bytes.withUnsafeBufferPointer { buf in
+            let ptr = buf.baseAddress!
+            _ = view.message(UInt32(SCI.INSERTTEXT), wParam: UInt(pos), lParam: Int(bitPattern: ptr))
+        }
+        // 光标回到括号中间
+        _ = view.message(UInt32(SCI.SETSEL), wParam: UInt(pos), lParam: pos)
+    }
+
+    // MARK: - 缩进设置 / 自动缩进
+
+    /// 缩进配置的 UserDefaults key
+    private enum IndentPrefs {
+        static let tabWidth = "nppx.tabWidth"
+        static let useSpaces = "nppx.useSpaces"
+    }
+
+    /// 应用缩进设置（Tab 宽度 / Tab 转空格 / 缩进指南线）
+    func applyIndentSettings() {
+        let d = UserDefaults.standard
+        let tabWidth = d.object(forKey: IndentPrefs.tabWidth) as? Int ?? 4
+        let useSpaces = d.object(forKey: IndentPrefs.useSpaces) as? Bool ?? true
+        _ = view.message(UInt32(SCI.SETTABWIDTH), wParam: UInt(tabWidth), lParam: 0)
+        // SETUSETABS: 1=Tab 字符, 0=空格
+        _ = view.message(UInt32(SCI.SETUSETABS), wParam: useSpaces ? 0 : 1, lParam: 0)
+        _ = view.message(UInt32(SCI.SETINDENT), wParam: UInt(tabWidth), lParam: 0)
+        _ = view.message(UInt32(SCI.SETTABINDENTS), wParam: 1, lParam: 0)
+        _ = view.message(UInt32(SCI.SETBACKSPACEUNINDENTS), wParam: 1, lParam: 0)
+        // 缩进指南线：SC_IV_REAL=2（实线，可点击折叠）
+        _ = view.message(UInt32(SCI.SETINDENTATIONGUIDES), wParam: 2, lParam: 0)
+    }
+
+    /// 自动缩进：复制上一行前导空白（回车后对齐）
+    func autoIndent() {
+        let line = currentLine
+        guard line > 0 else { return }
+        let prevLine = line - 1
+        let prevStart = Int(view.message(UInt32(SCI.POSITIONFROMLINE), wParam: UInt(prevLine), lParam: 0))
+        let prevEnd = Int(view.message(UInt32(SCI.GETLINEENDPOSITION), wParam: UInt(prevLine), lParam: 0))
+        guard prevEnd > prevStart else { return }
+        let prevText = textRange(from: prevStart, to: prevEnd)
+        // 提取前导空白（空格/Tab）
+        var indent = ""
+        for ch in prevText {
+            if ch == " " || ch == "\t" { indent.append(ch) } else { break }
+        }
+        guard !indent.isEmpty else { return }
+        let pos = Int(view.message(UInt32(SCI.GETCURRENTPOS), wParam: 0, lParam: 0))
+        let bytes = Array(indent.utf8)
+        bytes.withUnsafeBufferPointer { buf in
+            let ptr = buf.baseAddress!
+            _ = view.message(UInt32(SCI.INSERTTEXT), wParam: UInt(pos), lParam: Int(bitPattern: ptr))
+        }
+    }
+
+    /// 取字节区间文本（辅助）
+    private func textRange(from start: Int, to end: Int) -> String {
+        guard end > start else { return "" }
+        // 临时选中取文本
+        let prevSel = (Int(view.message(UInt32(SCI.GETSELECTIONSTART), wParam: 0, lParam: 0)), Int(view.message(UInt32(SCI.GETSELECTIONEND), wParam: 0, lParam: 0)))
+        _ = view.message(UInt32(SCI.SETSEL), wParam: UInt(start), lParam: end)
+        let s = selectedText
+        _ = view.message(UInt32(SCI.SETSEL), wParam: UInt(prevSel.0), lParam: prevSel.1)
+        return s
     }
 
     // MARK: - 自动完成
