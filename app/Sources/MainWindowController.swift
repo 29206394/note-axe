@@ -17,6 +17,8 @@ final class MainWindowController: NSWindowController {
     // 示例插件（验证协议）
     private let lineCounter = LineCounterPlugin()
     private let fileInfo = FileInfoPlugin()
+    // 窗口内菜单栏（Windows 风格）
+    private let inWindowMenuBar = InWindowMenuBar()
 
     private let statusBarLeft = NSTextField(labelWithString: "")   // 行/列/选中
     private let statusBarRight = NSTextField(labelWithString: "")  // 大小/换行/编码/语言
@@ -56,6 +58,12 @@ final class MainWindowController: NSWindowController {
 
     private var untitledCount = 0
     private var recentMenu: NSMenu?
+    // 窗口内菜单栏复用的菜单（setupMenu 构建后存入；隐式解包便于直接使用）
+    private var fileMenu: NSMenu!
+    private var editMenu: NSMenu!
+    private var viewMenu: NSMenu!
+    private var pluginMenu: NSMenu!
+    private var goMenu: NSMenu!
 
     // MARK: - 最近文件
 
@@ -287,11 +295,14 @@ final class MainWindowController: NSWindowController {
         fileSearchPanel.isHidden = true
         fileSearchPanel.heightAnchor.constraint(equalToConstant: 160).isActive = true
 
-        // 布局：搜索条 → 外层分屏（文件树|编辑区） → 状态栏
-        let vStack = NSStackView(views: [searchBox, fileSearchPanel, outerSplitView, statusBar])
+        // 布局：窗口内菜单栏 → 搜索条 → 结果面板 → 分屏 → 状态栏
+        let vStack = NSStackView(views: [inWindowMenuBar, searchBox, fileSearchPanel, outerSplitView, statusBar])
         vStack.orientation = .vertical
         vStack.spacing = 0
         vStack.detachesHiddenViews = true
+        // 窗口内菜单栏高度
+        inWindowMenuBar.translatesAutoresizingMaskIntoConstraints = false
+        inWindowMenuBar.heightAnchor.constraint(equalToConstant: 26).isActive = true
 
         content.addSubview(vStack)
         vStack.translatesAutoresizingMaskIntoConstraints = false
@@ -711,7 +722,7 @@ final class MainWindowController: NSWindowController {
         // 文件菜单
         let fileItem = NSMenuItem()
         mainMenu.addItem(fileItem)
-        let fileMenu = NSMenu(title: "文件")
+        fileMenu = NSMenu(title: "文件")
         fileItem.submenu = fileMenu
         menuItem(fileMenu, "新建", #selector(menuNewTab(_:)), "n")
         menuItem(fileMenu, "打开…", #selector(menuOpen(_:)), "o")
@@ -732,7 +743,7 @@ final class MainWindowController: NSWindowController {
         // 编辑菜单
         let editItem = NSMenuItem()
         mainMenu.addItem(editItem)
-        let editMenu = NSMenu(title: "编辑")
+        editMenu = NSMenu(title: "编辑")
         editItem.submenu = editMenu
         menuItem(editMenu, "撤销", #selector(menuUndo(_:)), "z")
         menuItem(editMenu, "重做", #selector(menuRedo(_:)), "Z")
@@ -803,7 +814,7 @@ final class MainWindowController: NSWindowController {
         // 视图菜单（分屏 + 主题 + 字体）
         let viewItem = NSMenuItem()
         mainMenu.addItem(viewItem)
-        let viewMenu = NSMenu(title: "视图")
+        viewMenu = NSMenu(title: "视图")
         viewItem.submenu = viewMenu
         menuItem(viewMenu, "垂直分屏", #selector(menuSplitVertical(_:)), "")
         menuItem(viewMenu, "取消分屏", #selector(menuUnsplit(_:)), "")
@@ -815,7 +826,7 @@ final class MainWindowController: NSWindowController {
         // 插件菜单
         let pluginItem = NSMenuItem()
         mainMenu.addItem(pluginItem)
-        let pluginMenu = NSMenu(title: "插件")
+        pluginMenu = NSMenu(title: "插件")
         pluginItem.submenu = pluginMenu
         let names = [("行数统计", #selector(menuRunLineCounter(_:))), ("文件信息", #selector(menuRunFileInfo(_:)))]
         for (title, action) in names {
@@ -825,7 +836,7 @@ final class MainWindowController: NSWindowController {
         // 转到菜单
         let goItem = NSMenuItem()
         mainMenu.addItem(goItem)
-        let goMenu = NSMenu(title: "转到")
+        goMenu = NSMenu(title: "转到")
         goItem.submenu = goMenu
         menuItem(goMenu, "转到行…", #selector(menuGoToLine(_:)), "l")
 
@@ -837,6 +848,15 @@ final class MainWindowController: NSWindowController {
         winMenu.addItem(withTitle: "最小化", action: #selector(NSWindow.miniaturize(_:)), keyEquivalent: "m")
 
         NSApp.mainMenu = mainMenu
+
+        // 填充窗口内菜单栏（与系统菜单共享实例）
+        var inWindowMenus: [(String, NSMenu)] = []
+        if let f = fileMenu { inWindowMenus.append(("文件", f)) }
+        if let e = editMenu { inWindowMenus.append(("编辑", e)) }
+        if let v = viewMenu { inWindowMenus.append(("视图", v)) }
+        if let g = goMenu { inWindowMenus.append(("转到", g)) }
+        if let p = pluginMenu { inWindowMenus.append(("插件", p)) }
+        inWindowMenuBar.setMenus(inWindowMenus)
     }
 
     // MARK: - 菜单动作
@@ -928,20 +948,102 @@ final class MainWindowController: NSWindowController {
 
     // MARK: - 字体
 
-    /// 打开系统字体面板（⌘T），选择后应用到所有编辑器并持久化
+    /// 字体设置对话框：字体/字号下拉 + 粗体/斜体 + 实时预览
     @objc func menuFont(_ sender: Any?) {
-        let fm = NSFontManager.shared
-        fm.target = self
-        fm.action = #selector(changeFontAction(_:))
-        fm.setSelectedFont(FontManager.shared.currentFont, isMultiple: false)
-        fm.orderFrontFontPanel(nil)
+        let alert = NSAlert()
+        alert.messageText = "字体设置"
+        alert.addButton(withTitle: "确定")
+        alert.addButton(withTitle: "取消")
+
+        let grid = NSGridView(views: [])
+        grid.rowSpacing = 8
+        grid.columnSpacing = 8
+
+        // 字体下拉（等宽字体为主）
+        let fontPop = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 220, height: 26), pullsDown: false)
+        let fontNames = ["Menlo", "SF Mono", "Monaco", "Courier New", "Consolas", "Andale Mono", "SF Pro", "Helvetica"]
+        fontPop.addItems(withTitles: fontNames)
+        if let idx = fontNames.firstIndex(of: FontManager.shared.fontName) {
+            fontPop.selectItem(at: idx)
+        } else {
+            fontPop.addItem(withTitle: FontManager.shared.fontName)
+            fontPop.selectItem(withTitle: FontManager.shared.fontName)
+        }
+
+        // 字号下拉（常用字号）
+        let sizePop = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 80, height: 26), pullsDown: false)
+        let sizes = [8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32, 36, 48, 64]
+        sizePop.addItems(withTitles: sizes.map { "\($0)" })
+        if let idx = sizes.firstIndex(of: FontManager.shared.fontSize) {
+            sizePop.selectItem(at: idx)
+        }
+
+        // 粗体/斜体
+        let boldCheck = NSButton(checkboxWithTitle: "粗体", target: nil, action: nil)
+        boldCheck.state = FontManager.shared.bold ? .on : .off
+        let italicCheck = NSButton(checkboxWithTitle: "斜体", target: nil, action: nil)
+        italicCheck.state = FontManager.shared.italic ? .on : .off
+
+        // 预览
+        let preview = NSTextField(labelWithString: "AaBbCc 123 中文预览")
+        preview.font = FontManager.shared.currentFont
+        preview.textColor = .labelColor
+
+        // 实时刷新预览
+        let updatePreview = {
+            let name = fontPop.titleOfSelectedItem ?? "Menlo"
+            let size = CGFloat(sizePop.titleOfSelectedItem.flatMap(Int.init) ?? 13)
+            var traits: NSFontTraitMask = []
+            if boldCheck.state == .on { traits.insert(.boldFontMask) }
+            if italicCheck.state == .on { traits.insert(.italicFontMask) }
+            let base = NSFont(name: name, size: size) ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+            preview.font = NSFontManager.shared.convert(base, toHaveTrait: traits)
+        }
+        fontPop.target = self
+        fontPop.action = #selector(fontDialogChanged(_:))
+        sizePop.target = self
+        sizePop.action = #selector(fontDialogChanged(_:))
+        boldCheck.target = self
+        boldCheck.action = #selector(fontDialogChanged(_:))
+        italicCheck.target = self
+        italicCheck.action = #selector(fontDialogChanged(_:))
+        // 保存引用供回调使用
+        fontDialogFontPop = fontPop
+        fontDialogSizePop = sizePop
+        fontDialogBoldCheck = boldCheck
+        fontDialogItalicCheck = italicCheck
+        fontDialogPreview = preview
+        fontDialogUpdate = updatePreview
+
+        grid.addRow(with: [NSTextField(labelWithString: "字体:"), fontPop])
+        grid.addRow(with: [NSTextField(labelWithString: "字号:"), sizePop])
+        grid.addRow(with: [NSTextField(labelWithString: "样式:"), NSStackView(views: [boldCheck, italicCheck])])
+        grid.addRow(with: [NSTextField(labelWithString: "预览:"), preview])
+
+        alert.accessoryView = grid
+
+        if alert.runModal() == .alertFirstButtonReturn {
+            let name = fontPop.titleOfSelectedItem ?? "Menlo"
+            let size = CGFloat(sizePop.titleOfSelectedItem.flatMap(Int.init) ?? 13)
+            var traits: NSFontTraitMask = []
+            if boldCheck.state == .on { traits.insert(.boldFontMask) }
+            if italicCheck.state == .on { traits.insert(.italicFontMask) }
+            let base = NSFont(name: name, size: size) ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+            FontManager.shared.setFont(NSFontManager.shared.convert(base, toHaveTrait: traits))
+            refreshStatusBar()
+        }
     }
 
-    /// 字体面板回调
-    @objc func changeFontAction(_ sender: NSFontManager) {
-        let newFont = sender.convert(FontManager.shared.currentFont)
-        FontManager.shared.setFont(newFont)
-        refreshStatusBar()
+    /// 字体对话框控件引用（预览实时刷新用）
+    private weak var fontDialogFontPop: NSPopUpButton?
+    private weak var fontDialogSizePop: NSPopUpButton?
+    private weak var fontDialogBoldCheck: NSButton?
+    private weak var fontDialogItalicCheck: NSButton?
+    private weak var fontDialogPreview: NSTextField?
+    private var fontDialogUpdate: (() -> Void)?
+
+    @objc func fontDialogChanged(_ sender: Any?) {
+        fontDialogUpdate?()
     }
 
     // MARK: - 插件动作
