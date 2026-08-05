@@ -873,6 +873,7 @@ final class MainWindowController: NSWindowController {
         let encodings: [(String, NppDocument.FileEncoding)] = [
             ("UTF-8", .utf8), ("UTF-8 with BOM", .utf8BOM),
             ("UTF-16 LE", .utf16LE), ("UTF-16 BE", .utf16BE),
+            ("GBK", .gbk),
         ]
         for (title, enc) in encodings {
             let item = NSMenuItem(title: title, action: #selector(menuSetEncoding(_:)), keyEquivalent: "")
