@@ -153,7 +153,7 @@ final class MainWindowController: NSWindowController {
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered, defer: false
         )
-        window.title = "NppX"
+        window.title = "note-axe"
         // 不恢复 autosave 位置（曾恢复到屏幕外导致交互异常），启动固定居中主屏
         window.center()
         self.init(window: window)
