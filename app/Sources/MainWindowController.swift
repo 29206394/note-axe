@@ -855,6 +855,14 @@ final class MainWindowController: NSWindowController {
         editMenu.addItem(.separator())
         menuItem(editMenu, "转大写", #selector(menuUppercase(_:)), "")
         menuItem(editMenu, "转小写", #selector(menuLowercase(_:)), "")
+        // 行排序子菜单
+        let sortItem = NSMenuItem(title: "行排序", action: nil, keyEquivalent: "")
+        let sortMenu = NSMenu(title: "行排序")
+        sortItem.submenu = sortMenu
+        menuItem(sortMenu, "升序排列", #selector(menuSortAscending(_:)), "")
+        menuItem(sortMenu, "降序排列", #selector(menuSortDescending(_:)), "")
+        menuItem(sortMenu, "升序排列并去重", #selector(menuSortAscendingUnique(_:)), "")
+        editMenu.addItem(sortItem)
         editMenu.addItem(.separator())
         // 编码子菜单
         let encItem = NSMenuItem(title: "编码转换", action: nil, keyEquivalent: "")
@@ -934,6 +942,16 @@ final class MainWindowController: NSWindowController {
         spacesItem.target = self
         spacesItem.state = (UserDefaults.standard.object(forKey: "nppx.useSpaces") as? Bool ?? true) ? .on : .off
         viewMenu.addItem(spacesItem)
+        // 显示空白字符勾选
+        let wsItem = NSMenuItem(title: "显示空白字符", action: #selector(menuToggleWhitespace(_:)), keyEquivalent: "")
+        wsItem.target = self
+        wsItem.state = UserDefaults.standard.bool(forKey: "nppx.showWhitespace") ? .on : .off
+        viewMenu.addItem(wsItem)
+        // 保存时修剪行尾空白勾选
+        let trimItem = NSMenuItem(title: "保存时修剪行尾空白", action: #selector(menuToggleTrimTrailingWS(_:)), keyEquivalent: "")
+        trimItem.target = self
+        trimItem.state = UserDefaults.standard.bool(forKey: "nppx.trimTrailingWS") ? .on : .off
+        viewMenu.addItem(trimItem)
         viewMenu.addItem(.separator())
 
         // 插件菜单
@@ -1020,6 +1038,23 @@ final class MainWindowController: NSWindowController {
         currentTab?.editor.lowercase()
         updateStatus()
     }
+
+    // MARK: - 行排序动作
+
+    @objc func menuSortAscending(_ sender: Any?) {
+        guard let tab = currentTab else { return }
+        _ = tab.editor.sortLines(ascending: true)
+    }
+
+    @objc func menuSortDescending(_ sender: Any?) {
+        guard let tab = currentTab else { return }
+        _ = tab.editor.sortLines(ascending: false)
+    }
+
+    @objc func menuSortAscendingUnique(_ sender: Any?) {
+        guard let tab = currentTab else { return }
+        _ = tab.editor.sortLines(ascending: true, removeDuplicates: true)
+    }
     @objc func menuSetEncoding(_ sender: NSMenuItem) {
         guard let tab = currentTab, let enc = sender.representedObject as? NppDocument.FileEncoding else { return }
         tab.document.setEncoding(enc)
@@ -1081,6 +1116,25 @@ final class MainWindowController: NSWindowController {
                 vc.editor.applyIndentSettings()
             }
         }
+    }
+
+    // MARK: - 空白显示 / 行尾修剪动作
+
+    @objc func menuToggleWhitespace(_ sender: NSMenuItem) {
+        let on = sender.state != .on
+        UserDefaults.standard.set(on, forKey: "nppx.showWhitespace")
+        sender.state = on ? .on : .off
+        for pane in panes {
+            for vc in pane.allTabViewControllers() {
+                vc.editor.setWhitespaceVisible(on)
+            }
+        }
+    }
+
+    @objc func menuToggleTrimTrailingWS(_ sender: NSMenuItem) {
+        let on = sender.state != .on
+        UserDefaults.standard.set(on, forKey: "nppx.trimTrailingWS")
+        sender.state = on ? .on : .off
     }
 
     // MARK: - 主题动作
