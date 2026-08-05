@@ -67,13 +67,59 @@ final class EditorPane: NSView {
         tabBar.onTogglePin = { [weak self] id in
             self?.togglePin(id: id)
         }
+        tabBar.onContextAction = { [weak self] id, action in
+            self?.handleContextAction(id: id, action: action)
+        }
     }
+
+    /// 处理标签右键菜单动作
+    private func handleContextAction(id: Int, action: TabContextAction) {
+        guard let idx = indexOf(id: id) else { return }
+        switch action {
+        case .togglePin:
+            togglePin(id: id)
+        case .close:
+            _ = closeTab(at: idx)
+        case .closeOthers:
+            closeOthers(keeping: idx)
+        case .closeLeft:
+            closeLeft(of: idx)
+        case .copyPath:
+            if let url = tabs[idx].document.url {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(url.path, forType: .string)
+            }
+        }
+    }
+
+    /// 标签关闭回调（URL 传给窗口层，供「重开已关闭标签」）
+    var onTabClosed: ((URL?) -> Void)?
 
     /// 切换标签固定状态（右键触发）
     private func togglePin(id: Int) {
         guard let idx = indexOf(id: id) else { return }
         tabs[idx].document.isPinned.toggle()
         refreshTabBar()
+    }
+
+    /// 关闭除指定索引外的所有标签（保留 pinned 的）
+    private func closeOthers(keeping keepIndex: Int) {
+        var i = tabs.count - 1
+        while i >= 0 {
+            defer { i -= 1 }
+            if i == keepIndex || tabs[i].document.isPinned { continue }
+            _ = closeTab(at: i)
+        }
+    }
+
+    /// 关闭指定索引左侧所有标签（保留 pinned 的）
+    private func closeLeft(of index: Int) {
+        var i = index - 1
+        while i >= 0 {
+            defer { i -= 1 }
+            if tabs[i].document.isPinned { continue }
+            _ = closeTab(at: i)
+        }
     }
 
     // MARK: - 标签管理
@@ -166,6 +212,7 @@ final class EditorPane: NSView {
             }
         }
         tabs.remove(at: index)
+        onTabClosed?(vc.document.url)
         if activeIndex >= tabs.count { activeIndex = tabs.count - 1 }
         if tabs.isEmpty {
             activeIndex = -1

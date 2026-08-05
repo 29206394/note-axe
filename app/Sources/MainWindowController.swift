@@ -65,6 +65,28 @@ final class MainWindowController: NSWindowController {
     private var pluginMenu: NSMenu!
     private var goMenu: NSMenu!
 
+    // MARK: - 最近关闭标签
+
+    private var closedTabURLs: [URL] = []
+
+    /// 记录关闭的标签（供重开；仅记有路径的文件）
+    private func recordClosedTab(_ url: URL?) {
+        guard let u = url else { return }
+        closedTabURLs.removeAll { $0 == u }
+        closedTabURLs.insert(u, at: 0)
+        if closedTabURLs.count > 10 { closedTabURLs.removeLast() }
+    }
+
+    /// 重开最近关闭的标签（⌃⇧T）
+    @objc func reopenClosedTab(_ sender: Any?) {
+        guard let url = closedTabURLs.first else {
+            NSSound.beep()
+            return
+        }
+        closedTabURLs.removeFirst()
+        newTab(url: url)
+    }
+
     // MARK: - 最近文件
 
     private let recentFilesKey = "nppx.recentFiles"
@@ -355,6 +377,9 @@ final class MainWindowController: NSWindowController {
         pane.onTabChange = { [weak self] _ in self?.updateStatus() }
         pane.onTabsEmptied = { [weak self] pane in
             self?.handlePaneEmptied(pane)
+        }
+        pane.onTabClosed = { [weak self] url in
+            self?.recordClosedTab(url)
         }
         splitView.addArrangedSubview(pane)
         // 显式约束：pane 撑满 splitView 宽度（addArrangedSubview 单 pane 时宽度会异常）
@@ -746,6 +771,10 @@ final class MainWindowController: NSWindowController {
         fileMenu.addItem(.separator())
         menuItem(fileMenu, "关闭标签", #selector(menuCloseTab(_:)), "w")
         menuItem(fileMenu, "关闭全部", #selector(menuCloseAll(_:)), "W")
+        let reopenItem = NSMenuItem(title: "重开已关闭标签", action: #selector(reopenClosedTab(_:)), keyEquivalent: "t")
+        reopenItem.target = self
+        reopenItem.keyEquivalentModifierMask = [.control, .shift]
+        fileMenu.addItem(reopenItem)
 
         // 编辑菜单
         let editItem = NSMenuItem()
