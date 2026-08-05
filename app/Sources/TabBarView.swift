@@ -11,6 +11,7 @@ struct TabItemInfo {
     var title: String
     var isModified: Bool
     var isActive: Bool
+    var isPinned: Bool = false
 }
 
 /// 自绘标签栏
@@ -22,6 +23,7 @@ final class TabBarView: NSView {
     var onClose: ((Int) -> Void)?           // 关闭标签（×/中键）
     var onNewTab: (() -> Void)?             // 点 + 新建
     var onReorder: ((Int, Int) -> Void)?    // 拖拽排序（from, to）
+    var onTogglePin: ((Int) -> Void)?       // 右键切换固定
 
     // MARK: - 状态
 
@@ -165,7 +167,10 @@ final class TabBarView: NSView {
         var frames: [CGRect] = []
         for item in items {
             let titleWidth = (item.title as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12)]).width
-            let width = max(minTabWidth, min(maxTabWidth, titleWidth + padding * 2 + closeButtonSize + 6))
+            // pinned 标签无 × 按钮，更窄
+            let width = item.isPinned
+                ? max(50, min(maxTabWidth, titleWidth + padding * 2 + 6))
+                : max(minTabWidth, min(maxTabWidth, titleWidth + padding * 2 + closeButtonSize + 6))
             frames.append(CGRect(x: x, y: 2, width: width, height: tabHeight))
             x += width + 2
         }
@@ -219,8 +224,14 @@ final class TabBarView: NSView {
                 NSBezierPath(roundedRect: NSRect(x: frame.minX, y: frame.minY, width: frame.width, height: frame.height - 1),
                              xRadius: 4, yRadius: 4).fill()
             }
-            // 标题
-            let textX = frame.minX + padding
+            // 标题（pinned 标签标题前加小圆点）
+            var textX = frame.minX + padding
+            if item.isPinned {
+                let dot = NSBezierPath(ovalIn: NSRect(x: textX, y: frame.midY - 3, width: 6, height: 6))
+                theme.tabActiveFG.withAlphaComponent(0.8).setFill()
+                dot.fill()
+                textX += 10
+            }
             let attr: [NSAttributedString.Key: Any] = [
                 .font: NSFont.systemFont(ofSize: 12),
                 .foregroundColor: item.isActive ? theme.tabActiveFG : theme.tabInactiveFG,
@@ -229,7 +240,8 @@ final class TabBarView: NSView {
             if item.isModified { title += " ●" }
             (title as NSString).draw(at: NSPoint(x: textX, y: frame.midY - 8), withAttributes: attr)
 
-            // × 按钮
+            // × 按钮（pinned 标签不显示）
+            if item.isPinned { continue }
             let closeFrame = closeButtonFrame(in: frame)
             if hoverCloseID == item.id || item.isActive {
                 let color: NSColor = hoverCloseID == item.id ? theme.tabInactiveFG : theme.tabSeparator
@@ -289,6 +301,12 @@ final class TabBarView: NSView {
     }
 
     // MARK: - 鼠标交互
+
+    override func rightMouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        guard let hit = hitTestTab(at: point), hit.index < items.count else { return }
+        onTogglePin?(items[hit.index].id)
+    }
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)

@@ -34,6 +34,8 @@ final class NppDocument {
     }
 
     var url: URL?
+    /// 固定标签（pinned）：不显示 ×，关闭操作被保护
+    var isPinned: Bool = false
     var status: DocStatus = .newUntitled
     var lexerName: String?
     var displayTitleOverride: String?

@@ -64,6 +64,16 @@ final class EditorPane: NSView {
         tabBar.onReorder = { [weak self] from, to in
             self?.reorderTabs(from: from, to: to)
         }
+        tabBar.onTogglePin = { [weak self] id in
+            self?.togglePin(id: id)
+        }
+    }
+
+    /// 切换标签固定状态（右键触发）
+    private func togglePin(id: Int) {
+        guard let idx = indexOf(id: id) else { return }
+        tabs[idx].document.isPinned.toggle()
+        refreshTabBar()
     }
 
     // MARK: - 标签管理
@@ -109,6 +119,22 @@ final class EditorPane: NSView {
         return closeTab(at: activeIndex)
     }
 
+    /// 激活下一个非固定标签（关闭全部时跳过 pinned 用）
+    func activateNextNonPinnedTab() {
+        guard !tabs.isEmpty else { return }
+        let start = activeIndex
+        for offset in 1...tabs.count {
+            let idx = (start + offset) % tabs.count
+            if !tabs[idx].document.isPinned {
+                activeIndex = idx
+                attachActiveView()
+                refreshTabBar()
+                onTabChange?(self)
+                return
+            }
+        }
+    }
+
     /// 关闭指定 id 的标签
     private func closeTab(id: Int) {
         if let idx = indexOf(id: id) {
@@ -118,6 +144,11 @@ final class EditorPane: NSView {
 
     private func closeTab(at index: Int) -> Bool {
         let vc = tabs[index]
+        // 固定标签：拒绝关闭（右键取消固定后才能关）
+        if vc.document.isPinned {
+            NSSound.beep()
+            return false
+        }
         // 未保存则确认
         if vc.editor.isModified {
             let alert = NSAlert()
@@ -201,7 +232,8 @@ final class EditorPane: NSView {
                 id: i + 1,
                 title: vc.document.displayTitle,
                 isModified: vc.editor.isModified,
-                isActive: i == activeIndex
+                isActive: i == activeIndex,
+                isPinned: vc.document.isPinned
             ))
         }
         tabBar.setItems(items)

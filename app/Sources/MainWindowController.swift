@@ -419,10 +419,17 @@ final class MainWindowController: NSWindowController {
         updateStatus()
     }
 
-    /// 关闭全部标签（跨所有 pane）
+    /// 关闭全部标签（跨所有 pane；固定标签跳过）
     func closeAllTabs() {
         for pane in panes {
-            while pane.currentTab != nil {
+            var attempts = 0
+            while pane.currentTab != nil && attempts < 100 {
+                attempts += 1
+                // 当前标签是固定标签则先选中下一个可关的
+                if let vc = pane.currentTab, vc.document.isPinned {
+                    pane.activateNextNonPinnedTab()
+                    continue
+                }
                 if !pane.closeCurrentTab() { return } // 用户取消
             }
         }
