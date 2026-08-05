@@ -965,10 +965,10 @@ final class MainWindowController: NSWindowController {
         refreshStatusBar()
         refreshRecentMenu()
         guard let tab = currentTab else {
-            window?.title = "NppX"
+            window?.title = "note-axe"
             return
         }
-        window?.title = tab.document.displayTitle + (tab.editor.isModified ? " ●" : "") + " — NppX"
+        window?.title = tab.document.displayTitle + (tab.editor.isModified ? " ●" : "") + " — note-axe"
         // 更新插件上下文（当前编辑器 + 消息通道）
         PluginManager.shared.updateContexts(currentEditor: tab.editor, sender: { [weak self] msg, wp, lp in
             self?.handlePluginMessage(msg, wParam: wp, lParam: lp) ?? 0

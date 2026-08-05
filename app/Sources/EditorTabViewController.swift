@@ -34,7 +34,7 @@ final class EditorTabViewController: NSViewController {
             do {
                 editor.text = try document.readContents()
             } catch {
-                let msg = "无法读取文件：\(error.localizedDescription)\n\n请检查文件是否存在，或授予 NppX 访问该目录的权限（系统设置 → 隐私与安全性 → 完全磁盘访问权限 / 文件与文件夹）。"
+                let msg = "无法读取文件：\(error.localizedDescription)\n\n请检查文件是否存在，或授予 note-axe 访问该目录的权限（系统设置 → 隐私与安全性 → 完全磁盘访问权限 / 文件与文件夹）。"
                 NSLog("NppX: read failed %@", error.localizedDescription)
                 editor.text = msg
             }
