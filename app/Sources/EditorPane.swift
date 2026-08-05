@@ -159,6 +159,23 @@ final class EditorPane: NSView {
         return vc
     }
 
+    /// 查找已打开指定 URL 的标签（fileURL 比较）
+    func findTab(url: URL) -> EditorTabViewController? {
+        tabs.first { $0.document.url?.resolvingSymlinksInPath() == url.resolvingSymlinksInPath() }
+    }
+
+    /// 激活指定 URL 的标签（已打开则选中），返回是否找到
+    @discardableResult
+    func activateTab(url: URL) -> Bool {
+        guard let idx = tabs.firstIndex(where: { $0.document.url?.resolvingSymlinksInPath() == url.resolvingSymlinksInPath() }) else {
+            return false
+        }
+        activeIndex = idx
+        attachActiveView()
+        refreshTabBar()
+        return true
+    }
+
     /// 切换到指定 id 的标签（id = 索引 + 1，由 refreshTabBar 生成）
     private func selectTab(id: Int) {
         let idx = id - 1

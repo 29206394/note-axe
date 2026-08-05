@@ -573,6 +573,16 @@ final class MainWindowController: NSWindowController {
 
     @discardableResult
     func newTab(url: URL? = nil) -> EditorTabViewController {
+        // 去重：文件已打开则激活既有标签（跨 pane 查找），不新建
+        if let u = url {
+            for pane in panes {
+                if pane.activateTab(url: u) {
+                    recordRecentFile(u)
+                    updateStatus()
+                    return pane.currentTab ?? pane.findTab(url: u)!
+                }
+            }
+        }
         if let u = url { recordRecentFile(u) }
         let pane = activePane ?? panes.first ?? makePane()
         let vc = pane.addTab(url: url, titleOverride: nextUntitledName(), onStatusChange: statusChangeHandler(), onCaretMove: caretMoveHandler(), onZoomChange: zoomChangeHandler())
