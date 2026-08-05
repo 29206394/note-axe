@@ -1,0 +1,44 @@
+# note-axe CI 流水线
+# 目标：MR 合并前自动构建 + 全量回归测试
+# 依赖：macOS runner（需编译 Scintilla/AppKit）
+
+stages:
+  - probe      # 探测 runner 平台（首次跑确认）
+  - build      # 编译 Release + 静态库
+  - test       # 全量回归（33 套件）
+
+# 平台探测：确认 runner 是 macOS（能编译 AppKit）
+probe:
+  stage: probe
+  script:
+    - uname -a
+    - sw_vers || true
+    - echo "=== runner platform: $(uname -s) ==="
+  tags: []
+
+# 编译（需 macOS：SDKROOT/CommandLineTools）
+build:
+  stage: build
+  needs: []
+  script:
+    - xcode-select -p
+    - ./build_app.sh Release
+  artifacts:
+    paths:
+      - build/Release/
+    expire_in: 1 week
+  tags: []
+
+# 全量回归测试
+test:
+  stage: test
+  needs: [build]
+  script:
+    - bash scripts/run_all_tests.sh
+  artifacts:
+    when: always
+    reports:
+      junit: []   # 预留：测试脚本输出改为 junit 后可上报
+    paths:
+      - /tmp/run_*.log
+  tags: []
