@@ -13,6 +13,9 @@ final class MainWindowController: NSWindowController {
     // 文件树侧栏（外层 splitView：侧栏 | 编辑区分屏区）
     private let outerSplitView = NSSplitView()
     private let fileTreeVC = FileTreeViewController()
+    private let outlineVC = OutlineViewController()
+    private let sidebarSegmented = NSSegmentedControl(labels: ["文件", "大纲"], trackingMode: .selectOne, target: nil, action: nil)
+    private let sidebarContainer = NSView()
 
     // 示例插件（验证协议）
     private let lineCounter = LineCounterPlugin()
@@ -281,11 +284,48 @@ final class MainWindowController: NSWindowController {
         fileTreeView.translatesAutoresizingMaskIntoConstraints = false
         fileTreeView.isHidden = true
 
-        // 外层分屏：文件树 | 编辑区
+        // 大纲面板（与文件树共用侧栏，分段切换）
+        outlineVC.onJump = { [weak self] line in
+            guard let self = self, let tab = self.currentTab else { return }
+            tab.editor.goToLine(line)
+            tab.editor.view.window?.makeFirstResponder(tab.editor.view)
+        }
+        let outlineView = outlineVC.view
+        outlineView.translatesAutoresizingMaskIntoConstraints = false
+        outlineView.isHidden = true
+
+        // 侧栏容器：分段控件 + 内容（初始隐藏，打开目录/大纲时显示）
+        sidebarContainer.isHidden = true
+        sidebarSegmented.selectedSegment = 0
+        sidebarSegmented.target = self
+        sidebarSegmented.action = #selector(sidebarSegmentChanged(_:))
+        sidebarSegmented.translatesAutoresizingMaskIntoConstraints = false
+        sidebarSegmented.heightAnchor.constraint(equalToConstant: 24).isActive = true
+
+        sidebarContainer.translatesAutoresizingMaskIntoConstraints = false
+        sidebarContainer.addSubview(sidebarSegmented)
+        sidebarContainer.addSubview(fileTreeView)
+        sidebarContainer.addSubview(outlineView)
+        NSLayoutConstraint.activate([
+            sidebarSegmented.leadingAnchor.constraint(equalTo: sidebarContainer.leadingAnchor, constant: 4),
+            sidebarSegmented.trailingAnchor.constraint(equalTo: sidebarContainer.trailingAnchor, constant: -4),
+            sidebarSegmented.topAnchor.constraint(equalTo: sidebarContainer.topAnchor, constant: 4),
+            fileTreeView.leadingAnchor.constraint(equalTo: sidebarContainer.leadingAnchor),
+            fileTreeView.trailingAnchor.constraint(equalTo: sidebarContainer.trailingAnchor),
+            fileTreeView.topAnchor.constraint(equalTo: sidebarSegmented.bottomAnchor, constant: 4),
+            fileTreeView.bottomAnchor.constraint(equalTo: sidebarContainer.bottomAnchor),
+            outlineView.leadingAnchor.constraint(equalTo: sidebarContainer.leadingAnchor),
+            outlineView.trailingAnchor.constraint(equalTo: sidebarContainer.trailingAnchor),
+            outlineView.topAnchor.constraint(equalTo: sidebarSegmented.bottomAnchor, constant: 4),
+            outlineView.bottomAnchor.constraint(equalTo: sidebarContainer.bottomAnchor),
+        ])
+        sidebarContainer.widthAnchor.constraint(equalToConstant: 220).isActive = true
+
+        // 外层分屏：侧栏 | 编辑区
         outerSplitView.isVertical = true
         outerSplitView.dividerStyle = .thin
         outerSplitView.translatesAutoresizingMaskIntoConstraints = false
-        outerSplitView.addArrangedSubview(fileTreeView)
+        outerSplitView.addArrangedSubview(sidebarContainer)
         outerSplitView.addArrangedSubview(splitView)
 
         // 状态栏（分段：左=光标/选区，右=文档信息）
@@ -367,7 +407,7 @@ final class MainWindowController: NSWindowController {
         panel.canChooseFiles = false
         panel.beginSheetModal(for: window!) { [weak self] resp in
             guard resp == .OK, let url = panel.url else { return }
-            self?.fileTreeVC.view.isHidden = false
+            self?.showSidebar(.file)
             self?.fileTreeVC.openDirectory(url)
             self?.outerSplitView.adjustSubviews()
         }
@@ -380,7 +420,10 @@ final class MainWindowController: NSWindowController {
     private func makePane() -> EditorPane {
         let pane = EditorPane(frame: .zero)
         pane.translatesAutoresizingMaskIntoConstraints = false
-        pane.onTabChange = { [weak self] _ in self?.updateStatus() }
+        pane.onTabChange = { [weak self] _ in
+            self?.updateStatus()
+            self?.refreshOutline()
+        }
         pane.onTabsEmptied = { [weak self] pane in
             self?.handlePaneEmptied(pane)
         }
@@ -628,7 +671,7 @@ final class MainWindowController: NSWindowController {
             panel.beginSheetModal(for: window!) { [weak self] resp in
                 guard resp == .OK, let url = panel.url else { return }
                 self?.fileTreeVC.openDirectory(url)
-                self?.fileTreeVC.view.isHidden = false
+                self?.showSidebar(.file)
                 self?.runFileSearch(root: url)
             }
         }
@@ -686,7 +729,7 @@ final class MainWindowController: NSWindowController {
             panel.beginSheetModal(for: window!) { [weak self] resp in
                 guard resp == .OK, let url = panel.url else { return }
                 self?.fileTreeVC.openDirectory(url)
-                self?.fileTreeVC.view.isHidden = false
+                self?.showSidebar(.file)
                 self?.confirmFileReplace(root: url)
             }
         }
@@ -720,6 +763,39 @@ final class MainWindowController: NSWindowController {
                 self.runFileSearch(root: root)
             }
         }
+    }
+
+    // MARK: - 侧栏（文件树 / 大纲）
+
+    private enum SidebarTab: Int {
+        case file = 0
+        case outline = 1
+    }
+
+    /// 显示侧栏并切换到指定标签
+    private func showSidebar(_ tab: SidebarTab) {
+        sidebarContainer.isHidden = false
+        sidebarSegmented.selectedSegment = tab.rawValue
+        fileTreeVC.view.isHidden = tab != .file
+        outlineVC.view.isHidden = tab != .outline
+    }
+
+    @objc private func sidebarSegmentChanged(_ sender: NSSegmentedControl) {
+        let tab = SidebarTab(rawValue: sender.selectedSegment) ?? .file
+        sidebarContainer.isHidden = false
+        fileTreeVC.view.isHidden = tab != .file
+        outlineVC.view.isHidden = tab != .outline
+        if tab == .outline { refreshOutline() }
+    }
+
+    /// 刷新当前文档的大纲（标签切换/光标移动时调用）
+    func refreshOutline() {
+        guard let tab = currentTab else {
+            outlineVC.update(items: [])
+            return
+        }
+        let items = OutlineParser.parse(tab.editor.text, lexer: tab.document.lexerName)
+        outlineVC.update(items: items)
     }
 
     // MARK: - 状态栏
