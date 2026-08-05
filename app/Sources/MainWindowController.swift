@@ -15,6 +15,8 @@ final class MainWindowController: NSWindowController {
     private let fileTreeVC = FileTreeViewController()
     private let outlineVC = OutlineViewController()
     private let bookmarkVC = BookmarkViewController()
+    // 对比窗口持有（防释放）
+    private var compareController: CompareWindowController?
     private let sidebarSegmented = NSSegmentedControl(labels: ["文件", "大纲", "书签"], trackingMode: .selectOne, target: nil, action: nil)
     private let sidebarContainer = NSView()
 
@@ -958,6 +960,7 @@ final class MainWindowController: NSWindowController {
         fileMenu.addItem(reopenItem)
         fileMenu.addItem(.separator())
         menuItem(fileMenu, "打印…", #selector(menuPrint(_:)), "p")
+        menuItem(fileMenu, "文件对比…", #selector(menuCompareFiles(_:)), "")
 
         // 编辑菜单
         let editItem = NSMenuItem()
@@ -1392,6 +1395,25 @@ final class MainWindowController: NSWindowController {
         let operation = NSPrintOperation(view: textView, printInfo: printInfo)
         operation.showsPrintPanel = true
         operation.run()
+    }
+
+    @objc func menuCompareFiles(_ sender: Any?) {
+        let panel1 = NSOpenPanel()
+        panel1.message = "选择第一个文件（原文件）"
+        panel1.canChooseDirectories = false
+        panel1.allowsMultipleSelection = false
+        guard panel1.runModal() == .OK, let leftURL = panel1.url else { return }
+
+        let panel2 = NSOpenPanel()
+        panel2.message = "选择第二个文件（对比文件）"
+        panel2.canChooseDirectories = false
+        panel2.allowsMultipleSelection = false
+        guard panel2.runModal() == .OK, let rightURL = panel2.url else { return }
+
+        let controller = CompareWindowController(leftURL: leftURL, rightURL: rightURL)
+        compareController = controller // 持有防释放
+        controller.showWindow(nil)
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     @objc func menuTextStats(_ sender: Any?) {
