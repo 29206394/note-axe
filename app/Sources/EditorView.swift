@@ -27,6 +27,11 @@ final class EditorView: NSObject {
             self, selector: #selector(themeChanged),
             name: ThemeManager.themeChangedNotification, object: nil
         )
+        // 字体切换广播 → 自动换字体
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(fontChanged),
+            name: FontManager.fontChangedNotification, object: nil
+        )
     }
 
     deinit {
@@ -35,6 +40,12 @@ final class EditorView: NSObject {
 
     @objc private func themeChanged() {
         applyTheme(ThemeManager.shared.current)
+    }
+
+    @objc private func fontChanged() {
+        FontManager.shared.applyFont(to: view)
+        // 字号变化后重算缩放基准，避免百分比失真
+        colourise()
     }
 
     // MARK: - 主题
@@ -82,8 +93,8 @@ final class EditorView: NSObject {
     // MARK: - 初始化
 
     private func setupDefaults() {
-        // 等宽字体
-        view.setFontName("Menlo", size: 13, bold: false, italic: false)
+        // 字体（UserDefaults 持久化，默认 Menlo 13）
+        FontManager.shared.applyFont(to: view)
         // UTF-8
         view.message(UInt32(SCI.SETCODEPAGE), wParam: 65001, lParam: 0)
         // 行号边距（margin 0）
