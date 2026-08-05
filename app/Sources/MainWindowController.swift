@@ -25,6 +25,7 @@ final class MainWindowController: NSWindowController {
     private let fileInfo = FileInfoPlugin()
     // 窗口内菜单栏（Windows 风格）
     private let inWindowMenuBar = InWindowMenuBar()
+    private let quickToolbar = QuickToolbar()
 
     private let statusBarLeft = NSTextField(labelWithString: "")   // 行/列/选中
     private let statusBarRight = NSTextField(labelWithString: "")  // 大小/换行/编码/语言
@@ -399,8 +400,47 @@ final class MainWindowController: NSWindowController {
         fileSearchPanel.setContentCompressionResistancePriority(.required, for: .vertical)
         fileSearchPanel.setContentHuggingPriority(.defaultLow, for: .vertical)
 
-        // 布局：窗口内菜单栏 → 搜索条 → 结果面板 → 分屏 → 状态栏
-        let vStack = NSStackView(views: [inWindowMenuBar, searchBox, fileSearchPanel, outerSplitView, statusBar])
+        // 快捷工具栏（常用设置入口）
+        quickToolbar.build()
+        quickToolbar.onFont = { [weak self] in self?.menuFont(nil) }
+        quickToolbar.onFind = { [weak self] in self?.showFindBar() }
+        quickToolbar.onSave = { [weak self] in
+            try? self?.saveCurrentDocument()
+            self?.updateStatus()
+        }
+        quickToolbar.onUndo = { [weak self] in
+            self?.currentTab?.editor.undo()
+            self?.updateStatus()
+        }
+        quickToolbar.onRedo = { [weak self] in
+            self?.currentTab?.editor.redo()
+            self?.updateStatus()
+        }
+        quickToolbar.onTabWidthChange = { [weak self] w in
+            self?.setTabWidth(w)
+        }
+        quickToolbar.onToggleWhitespace = { [weak self] in
+            // 与 menuToggleWhitespace 一致：翻转 + 应用到所有标签
+            let on = !UserDefaults.standard.bool(forKey: "nppx.showWhitespace")
+            UserDefaults.standard.set(on, forKey: "nppx.showWhitespace")
+            self?.panes.forEach { pane in
+                pane.allTabViewControllers().forEach { $0.editor.setWhitespaceVisible(on) }
+            }
+            self?.refreshStatusBar()
+        }
+        quickToolbar.onToggleWordWrap = { [weak self] in
+            let on = !UserDefaults.standard.bool(forKey: "nppx.wordWrap")
+            UserDefaults.standard.set(on, forKey: "nppx.wordWrap")
+            self?.panes.forEach { pane in
+                pane.allTabViewControllers().forEach { $0.editor.setWordWrap(on) }
+            }
+            self?.refreshStatusBar()
+        }
+        quickToolbar.syncState()
+        quickToolbar.translatesAutoresizingMaskIntoConstraints = false
+
+        // 布局：窗口内菜单栏 → 快捷工具栏 → 搜索条 → 结果面板 → 分屏 → 状态栏
+        let vStack = NSStackView(views: [inWindowMenuBar, quickToolbar, searchBox, fileSearchPanel, outerSplitView, statusBar])
         vStack.orientation = .vertical
         vStack.spacing = 0
         vStack.distribution = .fill
@@ -408,6 +448,8 @@ final class MainWindowController: NSWindowController {
         // 窗口内菜单栏高度
         inWindowMenuBar.translatesAutoresizingMaskIntoConstraints = false
         inWindowMenuBar.heightAnchor.constraint(equalToConstant: 26).isActive = true
+        // 快捷工具栏高度
+        quickToolbar.heightAnchor.constraint(equalToConstant: 30).isActive = true
 
         content.addSubview(vStack)
         vStack.translatesAutoresizingMaskIntoConstraints = false
@@ -1321,15 +1363,20 @@ final class MainWindowController: NSWindowController {
 
     @objc func menuSetTabWidth(_ sender: NSMenuItem) {
         guard let w = sender.representedObject as? Int else { return }
-        UserDefaults.standard.set(w, forKey: "nppx.tabWidth")
-        applyIndentToAll()
-        refreshStatusBar()
+        setTabWidth(w)
         // 刷新菜单勾选
         if let tabMenu = sender.menu {
             for item in tabMenu.items {
                 item.state = (item.representedObject as? Int) == w ? .on : .off
             }
         }
+    }
+
+    /// 设置 Tab 宽度（快捷工具栏下拉调用）
+    func setTabWidth(_ w: Int) {
+        UserDefaults.standard.set(w, forKey: "nppx.tabWidth")
+        applyIndentToAll()
+        refreshStatusBar()
     }
 
     @objc func menuToggleTabToSpaces(_ sender: NSMenuItem) {

@@ -51,7 +51,7 @@ struct NppTheme {
 
 /// 预设主题集合（主题名 = 持久化键值）
 enum NppThemePreset {
-    static let all: [NppTheme] = [light, solarizedLight, dark, oneDark, vimDark, solarizedDark]
+    static let all: [NppTheme] = [light, solarizedLight, dark, graphite, oneDark, vimDark, solarizedDark]
 
     /// 亮色（默认）
     static let light = NppTheme(
@@ -143,6 +143,37 @@ enum NppThemePreset {
             number: NSColor(srgbRed: 0.75, green: 0.66, blue: 0.32, alpha: 1.0),     // #BFA852 黄
             operatorChar: NSColor(srgbRed: 0.63, green: 0.63, blue: 0.63, alpha: 1.0),
             identifier: NSColor(srgbRed: 0.58, green: 0.78, blue: 0.95, alpha: 1.0)  // #94C7F2 淡蓝
+        )
+    )
+
+    /// 灰色暗色（石墨灰，类 GitHub Dark 灰调）
+    static let graphite = NppTheme(
+        name: "graphite",
+        displayName: "石墨灰",
+        isDark: true,
+        editorBG: NSColor(srgbRed: 0.137, green: 0.145, blue: 0.165, alpha: 1.0),  // #232530
+        editorFG: NSColor(srgbRed: 0.87, green: 0.875, blue: 0.89, alpha: 1.0),    // #DEDFE3
+        lineNumberFG: NSColor(srgbRed: 0.42, green: 0.44, blue: 0.48, alpha: 1.0),
+        lineNumberBG: NSColor(srgbRed: 0.137, green: 0.145, blue: 0.165, alpha: 1.0),
+        caretLineBG: NSColor(srgbRed: 0.18, green: 0.19, blue: 0.215, alpha: 1.0), // #2E3037
+        selectionBG: NSColor(srgbRed: 0.29, green: 0.36, blue: 0.48, alpha: 1.0),  // #4A5C7A
+        selectionFG: NSColor(srgbRed: 1.0, green: 1.0, blue: 1.0, alpha: 1.0),
+        caretFG: NSColor(srgbRed: 0.87, green: 0.875, blue: 0.89, alpha: 1.0),
+        tabBarBG: NSColor(srgbRed: 0.173, green: 0.184, blue: 0.208, alpha: 1.0),  // #2C2F35
+        tabActiveBG: NSColor(srgbRed: 0.137, green: 0.145, blue: 0.165, alpha: 1.0),
+        tabActiveFG: NSColor(srgbRed: 1.0, green: 1.0, blue: 1.0, alpha: 1.0),
+        tabInactiveFG: NSColor(srgbRed: 0.55, green: 0.57, blue: 0.61, alpha: 1.0),
+        tabSeparator: NSColor(srgbRed: 0.24, green: 0.25, blue: 0.28, alpha: 1.0),
+        braceMatchFG: NSColor(srgbRed: 0.9, green: 0.9, blue: 0.9, alpha: 1.0),
+        braceMatchBG: NSColor(srgbRed: 0.36, green: 0.5, blue: 0.68, alpha: 1.0),  // #5C80AD
+        statusText: NSColor(srgbRed: 0.55, green: 0.57, blue: 0.61, alpha: 1.0),
+        syntax: SyntaxColors(
+            keyword: NSColor(srgbRed: 0.56, green: 0.65, blue: 0.95, alpha: 1.0),  // #8FA6F2 淡蓝
+            string: NSColor(srgbRed: 0.72, green: 0.59, blue: 0.46, alpha: 1.0),   // #B89675 卡其
+            comment: NSColor(srgbRed: 0.48, green: 0.52, blue: 0.57, alpha: 1.0),  // #7A858F 灰
+            number: NSColor(srgbRed: 0.82, green: 0.62, blue: 0.42, alpha: 1.0),   // #D19E6B 橙
+            operatorChar: NSColor(srgbRed: 0.65, green: 0.67, blue: 0.71, alpha: 1.0),
+            identifier: NSColor(srgbRed: 0.62, green: 0.78, blue: 0.88, alpha: 1.0) // #9EC7E0 浅青
         )
     )
 

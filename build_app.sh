@@ -54,6 +54,7 @@ swiftc -O \
     app/Sources/FileSearcher.swift \
     app/Sources/FontManager.swift \
     app/Sources/InWindowMenuBar.swift \
+    app/Sources/QuickToolbar.swift \
     app/Sources/FontSettingsWindowController.swift \
     app/Sources/AutoCompleteManager.swift \
     app/Sources/OutlineParser.swift \
