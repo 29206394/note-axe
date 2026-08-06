@@ -46,7 +46,7 @@ struct PanelTestMain {
         statusBar.translatesAutoresizingMaskIntoConstraints = false
         inWindowMenuBar.translatesAutoresizingMaskIntoConstraints = false
         inWindowMenuBar.heightAnchor.constraint(equalToConstant: 26).isActive = true
-        statusBar.heightAnchor.constraint(equalToConstant: 24).isActive = true
+        statusBar.heightAnchor.constraint(equalToConstant: 30).isActive = true
         outerSplitView.heightAnchor.constraint(greaterThanOrEqualToConstant: 200).isActive = true
 
         let vStack = NSStackView(views: [inWindowMenuBar, searchBox, fileSearchPanel, outerSplitView, statusBar])

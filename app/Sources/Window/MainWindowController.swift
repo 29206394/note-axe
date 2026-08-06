@@ -479,9 +479,9 @@ final class MainWindowController: NSWindowController {
 
         // 状态栏（分段：左=光标/选区，右=文档信息）
         let statusColor = ThemeManager.shared.current.statusText
-        statusBarLeft.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        statusBarLeft.font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
         statusBarLeft.textColor = statusColor
-        statusBarRight.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        statusBarRight.font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
         statusBarRight.textColor = statusColor
         statusBar.orientation = .horizontal
         statusBar.spacing = 16
@@ -572,6 +572,9 @@ final class MainWindowController: NSWindowController {
         inWindowMenuBar.heightAnchor.constraint(equalToConstant: 26).isActive = true
         // 快捷工具栏高度
         quickToolbar.heightAnchor.constraint(equalToConstant: 30).isActive = true
+        // 状态栏高度（30pt，与工具栏一致，显示更舒适）
+        statusBar.translatesAutoresizingMaskIntoConstraints = false
+        statusBar.heightAnchor.constraint(equalToConstant: 30).isActive = true
 
         content.addSubview(vStack)
         vStack.translatesAutoresizingMaskIntoConstraints = false
