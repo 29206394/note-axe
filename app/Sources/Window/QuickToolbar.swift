@@ -16,6 +16,7 @@ final class QuickToolbar: NSView {
     // 开关状态（菜单项同步）
     var onToggleWhitespace: (() -> Void)?
     var onToggleWordWrap: (() -> Void)?
+    var onToggleMarkdownPreview: (() -> Void)?
     // Tab 宽度变更（值 = 2/4/8）
     var onTabWidthChange: ((Int) -> Void)?
 
@@ -94,6 +95,15 @@ final class QuickToolbar: NSView {
         let wrapBtn = makeToggleButton("自动换行", action: #selector(toggleWordWrapClicked(_:)))
         stack.addArrangedSubview(wrapBtn)
         wrapButton = wrapBtn
+
+        stack.addArrangedSubview(separator())
+
+        // Markdown 预览开关（非 markdown 标签置灰）
+        let mdBtn = makeToggleButton("MD 预览", action: #selector(toggleMarkdownPreviewClicked(_:)))
+        mdBtn.toolTip = "Markdown 渲染预览（Cmd+Option+P）；仅 .md 标签可用"
+        mdBtn.isEnabled = false
+        stack.addArrangedSubview(mdBtn)
+        markdownButton = mdBtn
     }
 
     private func separator() -> NSView {
@@ -109,6 +119,7 @@ final class QuickToolbar: NSView {
     private var tabPopup: NSPopUpButton?
     private var whitespaceButton: NSButton?
     private var wrapButton: NSButton?
+    private var markdownButton: NSButton?
 
     /// 从 UserDefaults 同步控件状态
     func syncState() {
@@ -117,6 +128,12 @@ final class QuickToolbar: NSView {
         tabPopup?.selectItem(at: idx)
         whitespaceButton?.state = UserDefaults.standard.bool(forKey: "nppx.showWhitespace") ? .on : .off
         wrapButton?.state = UserDefaults.standard.bool(forKey: "nppx.wordWrap") ? .on : .off
+    }
+
+    /// Markdown 预览按钮：可用性 + 勾选态（随当前标签变化）
+    func setMarkdownPreviewState(canUse: Bool, isOn: Bool) {
+        markdownButton?.isEnabled = canUse
+        markdownButton?.state = isOn ? .on : .off
     }
 
     // MARK: - 动作
@@ -143,5 +160,9 @@ final class QuickToolbar: NSView {
         onToggleWordWrap?()
         let newState = sender.state == .on
         UserDefaults.standard.set(newState, forKey: "nppx.wordWrap")
+    }
+
+    @objc private func toggleMarkdownPreviewClicked(_ sender: NSButton) {
+        onToggleMarkdownPreview?()
     }
 }
