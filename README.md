@@ -1,11 +1,11 @@
-# NppX — macOS 版 Notepad++
+# note-axe — macOS 版 Notepad++
 
 参考 Notepad++ 架构的 macOS 原生源码编辑器。编辑内核复用 Scintilla cocoa 端口 + Lexilla 词法库（MIT 许可），应用层用 Swift + AppKit 全新实现。
 
 ## 架构
 
 ```
-NppX.app
+note-axe.app
 ├── Swift 应用层 (app/Sources/)  窗口/多标签/菜单/文档模型/查找替换
 ├── libScintilla (scintilla/)    编辑内核（cocoa 端口，826 SCI 消息）
 ├── libLexilla  (lexilla/)       词法库（128+ lexer，纯 C++）
@@ -16,8 +16,8 @@ NppX.app
 
 ```bash
 ./build_kernel.sh Release   # 编译内核静态库 → build/Release/libScintilla.a + libLexilla.a
-./build_app.sh   Release   # 编译 Swift 应用层 → build/Release/NppX.app
-open build/Release/NppX.app
+./build_app.sh   Release   # 编译 Swift 应用层 → build/Release/note-axe.app
+open build/Release/note-axe.app
 ```
 
 ## 已实现功能
@@ -167,7 +167,7 @@ app/Sources/
 ## 许可证
 
 - Scintilla / Lexilla：MIT 类宽松许可（scintilla/License.txt, lexilla/License.txt）
-- NppX 应用层（app/Sources/）：全新原创 Swift 代码，MIT 许可
+- note-axe 应用层（app/Sources/）：全新原创 Swift 代码，MIT 许可
 - 参考 Notepad++（GPL v3）的架构思想，但未复制其代码（PowerEditor/ 不在此仓库）
 
 ## 已知限制
