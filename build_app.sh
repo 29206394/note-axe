@@ -64,11 +64,14 @@ swiftc -O \
     app/Sources/Sidebar/BookmarkViewController.swift \
     app/Sources/Editor/DiffEngine.swift \
     app/Sources/Window/CompareWindowController.swift \
+    app/Sources/Editor/MarkdownRenderer.swift \
+    app/Sources/Editor/MarkdownAssetInliner.swift \
+    app/Sources/Editor/MarkdownPreviewView.swift \
     "$BUILD_DIR/app/NppLexerBridge.o" \
     "$BUILD_DIR/libScintilla.a" \
     "$BUILD_DIR/libLexilla.a" \
     -lc++ \
-    -framework Cocoa -framework QuartzCore \
+    -framework Cocoa -framework QuartzCore -framework WebKit \
     -o "$BUILD_DIR/NppX"
 
 echo "==> 打包 .app"

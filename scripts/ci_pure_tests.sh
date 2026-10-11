@@ -29,6 +29,9 @@ run_test gbk_test       tests/gbk_test.swift       app/Sources/Core/NppDocument.
 run_test filesearch_test tests/filesearch_test.swift app/Sources/Tools/FileSearcher.swift
 run_test freplace_test  tests/freplace_test.swift  app/Sources/Tools/FileSearcher.swift
 run_test reopen_test    tests/reopen_test.swift
+run_test language_test  tests/language_test.swift  app/Sources/Core/LanguageManager.swift app/Sources/Core/SessionStore.swift
+run_test detect_test    tests/detect_test.swift    app/Sources/Core/LanguageManager.swift
+run_test markdown_test  tests/markdown_test.swift  app/Sources/Editor/MarkdownRenderer.swift app/Sources/Editor/MarkdownAssetInliner.swift
 
 echo ""
 echo "回归结果: $PASS 通过 / $FAIL 失败"

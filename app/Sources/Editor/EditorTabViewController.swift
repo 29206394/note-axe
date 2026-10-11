@@ -12,6 +12,17 @@ final class EditorTabViewController: NSViewController {
     /// 纯文本自动检测防抖定时器（extension 内不能用 stored property）
     private var autoDetectTimer: Timer?
 
+    // MARK: - Markdown 预览
+    private let containerView = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+    private let previewSplitView = NSSplitView()
+    private var previewView: MarkdownPreviewView?
+    private var previewEnabled = false
+    private var previewTimer: Timer?
+
+    /// 当前文档是否可开预览（markdown 语言）
+    var canPreview: Bool { document.lexerName == "markdown" }
+    var isPreviewEnabled: Bool { previewEnabled }
+
     // 状态栏更新回调（窗口层监听）
     var onStatusChange: ((String) -> Void)?
     // 光标/选区变化回调（SCN_UPDATEUI，实时刷新状态栏行/列/选中数）
@@ -29,7 +40,24 @@ final class EditorTabViewController: NSViewController {
     required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
 
     override func loadView() {
-        view = editor.view
+        // 编辑区 + 右侧 Markdown 预览的容器（预览默认不挂载）
+        previewSplitView.isVertical = true
+        previewSplitView.dividerStyle = .thin
+        previewSplitView.translatesAutoresizingMaskIntoConstraints = false
+        containerView.addSubview(previewSplitView)
+        NSLayoutConstraint.activate([
+            previewSplitView.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
+            previewSplitView.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
+            previewSplitView.topAnchor.constraint(equalTo: containerView.topAnchor),
+            previewSplitView.bottomAnchor.constraint(equalTo: containerView.bottomAnchor),
+        ])
+        previewSplitView.addArrangedSubview(editor.view)
+        view = containerView
+        // 主题切换 → 预览重绘
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(themeChangedForPreview),
+            name: ThemeManager.themeChangedNotification, object: nil
+        )
         // 加载文档内容并设置语言；读取失败时显示错误信息而非空白
         // 无路径的文档（新建标签）直接空白，不尝试读取
         if document.url != nil {
@@ -61,6 +89,74 @@ final class EditorTabViewController: NSViewController {
     override func viewDidAppear() {
         super.viewDidAppear()
         view.window?.makeFirstResponder(editor.view)
+    }
+
+    // MARK: - Markdown 预览
+
+    /// 开关预览（仅 markdown 标签可开；非 markdown 调用无效）
+    func setPreviewEnabled(_ enabled: Bool) {
+        guard enabled != previewEnabled else { return }
+        if enabled {
+            guard canPreview else { return }
+            let preview = previewView ?? MarkdownPreviewView(frame: .zero)
+            preview.setDark(ThemeManager.shared.isDark)
+            preview.translatesAutoresizingMaskIntoConstraints = false
+            previewView = preview
+            previewSplitView.addArrangedSubview(preview)
+            previewSplitView.adjustSubviews()
+            let width = previewSplitView.bounds.width
+            if width > 100 {
+                previewSplitView.setPosition(width * 0.55, ofDividerAt: 0)
+            }
+            previewEnabled = true
+            renderPreviewNow()
+        } else {
+            previewEnabled = false
+            previewTimer?.invalidate()
+            if let p = previewView {
+                previewSplitView.removeArrangedSubview(p)
+                p.removeFromSuperview()
+            }
+            previewSplitView.adjustSubviews()
+        }
+    }
+
+    /// 语言变化后调用：不再是 markdown 就自动收掉预览
+    func refreshPreviewEligibility() {
+        if previewEnabled && !canPreview {
+            setPreviewEnabled(false)
+        }
+    }
+
+    @objc private func themeChangedForPreview() {
+        guard previewEnabled else { return }
+        renderPreviewNow()
+    }
+
+    /// 防抖刷新（默认 300ms）；immediate = 跳过防抖
+    func refreshPreview(immediate: Bool = false) {
+        guard previewEnabled else { return }
+        previewTimer?.invalidate()
+        if immediate {
+            renderPreviewNow()
+            return
+        }
+        previewTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
+            self?.renderPreviewNow()
+        }
+    }
+
+    private func renderPreviewNow() {
+        guard previewEnabled, let preview = previewView else { return }
+        preview.setDark(ThemeManager.shared.isDark)
+        preview.render(markdown: editor.text, baseDirectory: document.url?.deletingLastPathComponent())
+        preview.scroll(toRatio: editor.scrollRatio)
+    }
+
+    /// 预览跟随编辑器滚动
+    func syncPreviewScroll() {
+        guard previewEnabled, let preview = previewView else { return }
+        preview.scroll(toRatio: editor.scrollRatio)
     }
 
     // MARK: - 外部修改监听
@@ -151,6 +247,7 @@ final class EditorTabViewController: NSViewController {
         document.status = .saved
         suppressReloadPrompt = true
         restartFileWatching()
+        refreshPreview(immediate: true)
     }
 
     /// 重启文件监听（保存后新文件路径也要监听）
@@ -173,6 +270,8 @@ extension EditorTabViewController: ScintillaNotificationProtocol {
         // 文档被修改 → 刷新标题/状态栏
         if n.nmhdr.code == Int32(SCN_MODIFIED) {
             onStatusChange?(document.displayTitle + (editor.isModified ? " ●" : ""))
+            // Markdown 预览：内容变化 → 防抖重绘
+            if previewEnabled { refreshPreview() }
             // 纯文本自动检测：未手动选择语言且内容变化 → 尝试识别（节流 1.5s）
             if document.lexerName == nil {
                 autoDetectThrottle()
@@ -182,6 +281,7 @@ extension EditorTabViewController: ScintillaNotificationProtocol {
         if n.nmhdr.code == Int32(SCN_UPDATEUI) {
             editor.updateBraceMatch()
             onCaretMove?()
+            syncPreviewScroll()
         }
         // 折叠边距点击 → 切换折叠（margin 1）
         if n.nmhdr.code == Int32(SCN_MARGINCLICK) {
