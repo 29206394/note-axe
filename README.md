@@ -98,6 +98,16 @@ open build/Release/note-axe.app
 - **标签滚动到可视区**：标签溢出时激活标签自动滚入可视区
 - **CI 流水线**：.gitlab-ci.yml（Linux runner 纯逻辑套件）+ scripts/ci_pure_tests.sh
 
+### P8 — Markdown 渲染预览
+
+- **并排预览**：视图 → Markdown 预览（Cmd+Option+P），编辑器右侧 WKWebView 渲染当前 md，分隔条可拖
+- **渲染覆盖**：标题/段落/粗斜体/删除线/行内代码/围栏代码块(带语言)/引用/有序无序列表/嵌套列表/任务清单/表格(对齐)/链接/图片/自动链接/分隔线/setext 标题
+- **滚动联动**：编辑器滚动按比例带动预览
+- **编辑即刷新**：内容变化 300ms 防抖重绘（连续输入不卡）
+- **本地图片**：相对路径图片读文件内联为 data: URL（预览自包含，不向 WebView 开目录读权限）
+- **主题跟随**：亮/暗随 ThemeManager 自动重绘
+- 仅在 markdown 语言标签可用；切走语言自动收起
+
 ## 关键机制
 
 - **SCI 消息**：826 个常量由 `gen_scintilla_constants.py` 从 Scintilla.h 自动生成（单一真源，禁止手抄）
@@ -106,7 +116,7 @@ open build/Release/note-axe.app
 
 ## 测试
 
-`tests/` 目录的离屏测试（无 UI，直接编译运行），共 35 套件：
+`tests/` 目录的离屏测试（无 UI，直接编译运行），共 40 套件：
 
 **内核/标签栏**
 - `smoke_test.cpp`：C++ 内核冒烟（clang++ 链接 libLexilla.a）
@@ -136,6 +146,15 @@ open build/Release/note-axe.app
 - `stats_bk_test.swift`（9）：文本统计/书签列表
 - `detach_test.swift`（4）：标签拖出决策
 - `diff_test.swift`（14）：文件对比引擎
+
+**会话 / 语言 / Markdown**
+- `session_test.swift`：多窗口会话保存/恢复
+- `crash_test.swift`：崩溃快照保存/检测/清理
+- `language_test.swift`：扩展名→lexer 映射 + 语言菜单结构
+- `detect_test.swift`：内容特征自动识别（含 Markdown）
+- `tabrefine_test.swift`：标签滚动到可视区/拖回判定
+- `markdown_test.swift`（56）：Markdown 渲染全元素 + 本地图片内联
+- `preview_smoke.swift`（14）：真实 WKWebView 离屏渲染/滚动/图片解码 smoke
 
 各套件编译命令见文件头部注释。Scintilla 类测试统一前缀：
 

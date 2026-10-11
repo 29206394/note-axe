@@ -28,6 +28,8 @@ final class MainWindowController: NSWindowController {
     private let quickToolbar = QuickToolbar()
     /// 语言菜单（勾选当前语言）
     private var languageMenu: NSMenu?
+    /// Markdown 预览开关菜单项（勾选状态随当前标签同步）
+    private var markdownPreviewItem: NSMenuItem?
 
     private let statusBarLeft = NSTextField(labelWithString: "")   // 行/列/选中
     private let statusBarRight = NSTextField(labelWithString: "")  // 大小/换行/编码/语言
@@ -1119,6 +1121,11 @@ final class MainWindowController: NSWindowController {
         statusBarLeft.stringValue = "行 \(line) : 列 \(col)    选中 \(sel) 字符"
         statusBarRight.stringValue = "长度 \(len)    \(sizeDesc)    \(eol)    \(enc)    语言: \(lang)    \(tab.editor.zoomPercent)% \(mod)"
         syncLanguageMenuState()
+        // Markdown 预览开关可用性/勾选随当前标签同步
+        if let item = markdownPreviewItem {
+            item.isEnabled = tab.canPreview
+            item.state = tab.isPreviewEnabled ? .on : .off
+        }
     }
 
     /// 主程序响应插件的 NPPM_ 风格消息
@@ -1276,6 +1283,14 @@ final class MainWindowController: NSWindowController {
         viewItem.submenu = viewMenu
         menuItem(viewMenu, "垂直分屏", #selector(menuSplitVertical(_:)), "")
         menuItem(viewMenu, "取消分屏", #selector(menuUnsplit(_:)), "")
+        viewMenu.addItem(.separator())
+        // Markdown 预览开关（仅 markdown 标签可用；Cmd+Option+P）
+        let mdItem = NSMenuItem(title: "Markdown 预览", action: #selector(menuToggleMarkdownPreview(_:)), keyEquivalent: "p")
+        mdItem.keyEquivalentModifierMask = [.command, .option]
+        mdItem.target = self
+        mdItem.isEnabled = false
+        viewMenu.addItem(mdItem)
+        markdownPreviewItem = mdItem
         viewMenu.addItem(.separator())
         // 主题子菜单（多主题选择，当前勾选）
         let themeItem = NSMenuItem(title: "主题", action: nil, keyEquivalent: "")
@@ -1754,7 +1769,16 @@ final class MainWindowController: NSWindowController {
         if let path = tab.document.url?.path {
             SessionStore.shared.setLexerOverride(path: path, lexer: lexer)
         }
+        // 切到非 markdown → 自动收掉预览面板
+        tab.refreshPreviewEligibility()
         updateStatus()
+    }
+
+    /// 视图菜单：Markdown 预览开关
+    @objc func menuToggleMarkdownPreview(_ sender: NSMenuItem) {
+        guard let tab = currentTab, tab.canPreview else { return }
+        tab.setPreviewEnabled(!tab.isPreviewEnabled)
+        sender.state = tab.isPreviewEnabled ? .on : .off
     }
 
     /// 语言菜单勾选同步（updateStatus 中调用）

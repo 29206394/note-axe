@@ -503,6 +503,24 @@ final class EditorView: NSObject {
         Int(view.message(UInt32(SCI.GETLINECOUNT), wParam: 0, lParam: 0))
     }
 
+    /// 首个可见行号（滚动联动用）
+    var firstVisibleLine: Int {
+        Int(view.message(UInt32(SCI.GETFIRSTVISIBLELINE), wParam: 0, lParam: 0))
+    }
+
+    /// 屏幕可见行数
+    var linesOnScreen: Int {
+        max(1, Int(view.message(UInt32(SCI.LINESONSCREEN), wParam: 0, lParam: 0)))
+    }
+
+    /// 当前滚动比例 0..1（0=顶部，1=底部）——Markdown 预览联动用
+    var scrollRatio: Double {
+        let total = lineCount
+        guard total > 1 else { return 0 }
+        let maxFirst = max(1, total - linesOnScreen)
+        return min(1.0, max(0.0, Double(firstVisibleLine) / Double(maxFirst)))
+    }
+
     /// 选区起点（字节位置）
     var selectionStartByte: Int {
         Int(view.message(UInt32(SCI.GETSELECTIONSTART), wParam: 0, lParam: 0))
