@@ -560,6 +560,9 @@ final class MainWindowController: NSWindowController {
             }
             self?.refreshStatusBar()
         }
+        quickToolbar.onToggleMarkdownPreview = { [weak self] in
+            self?.toggleMarkdownPreview()
+        }
         quickToolbar.syncState()
         quickToolbar.translatesAutoresizingMaskIntoConstraints = false
 
@@ -1121,11 +1124,12 @@ final class MainWindowController: NSWindowController {
         statusBarLeft.stringValue = "行 \(line) : 列 \(col)    选中 \(sel) 字符"
         statusBarRight.stringValue = "长度 \(len)    \(sizeDesc)    \(eol)    \(enc)    语言: \(lang)    \(tab.editor.zoomPercent)% \(mod)"
         syncLanguageMenuState()
-        // Markdown 预览开关可用性/勾选随当前标签同步
+        // Markdown 预览开关可用性/勾选随当前标签同步（菜单 + 工具栏两种入口）
         if let item = markdownPreviewItem {
             item.isEnabled = tab.canPreview
             item.state = tab.isPreviewEnabled ? .on : .off
         }
+        quickToolbar.setMarkdownPreviewState(canUse: tab.canPreview, isOn: tab.isPreviewEnabled)
     }
 
     /// 主程序响应插件的 NPPM_ 风格消息
@@ -1776,9 +1780,15 @@ final class MainWindowController: NSWindowController {
 
     /// 视图菜单：Markdown 预览开关
     @objc func menuToggleMarkdownPreview(_ sender: NSMenuItem) {
+        toggleMarkdownPreview()
+        sender.state = (currentTab?.isPreviewEnabled ?? false) ? .on : .off
+    }
+
+    /// Markdown 预览开关（菜单项与工具栏按钮共用）
+    func toggleMarkdownPreview() {
         guard let tab = currentTab, tab.canPreview else { return }
         tab.setPreviewEnabled(!tab.isPreviewEnabled)
-        sender.state = tab.isPreviewEnabled ? .on : .off
+        updateStatus()
     }
 
     /// 语言菜单勾选同步（updateStatus 中调用）
